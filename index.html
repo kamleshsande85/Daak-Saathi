@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="hi"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#b91c1c"><link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<title>डाक साथी</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+:root{--r:#b91c1c;--g:#15803d;--a:#b45309;--b:#1d4ed8;--bg:#f1f5f9}
+body{font:16px system-ui,sans-serif;background:var(--bg);color:#0f172a;display:flex;flex-direction:column;height:100dvh;max-width:480px;margin:auto}
+header{background:var(--r);color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:19px}header small{font-size:12px;opacity:.9}
+button{font:inherit;border:0;border-radius:12px;min-height:48px;padding:0 14px;font-weight:700;cursor:pointer}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;background:#fee2e2}
+.stats div{background:#fff;border-radius:10px;text-align:center;padding:6px 2px;font-size:11px;font-weight:700;color:#475569}
+.stats b{display:block;font-size:22px}
+.bar{height:8px;background:#e2e8f0;margin:0 8px}.bar i{display:block;height:100%;background:var(--g);width:0;transition:.3s}
+main{flex:1;overflow:auto;padding:10px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:2px solid #e2e8f0}
+.tabs button{background:none;border-radius:0;min-height:56px;color:#64748b;font-size:13px}.tabs .on{color:var(--r);border-top:3px solid var(--r)}
+.row{display:flex;gap:8px;margin-bottom:8px}.row>*{flex:1}
+input,select{font:inherit;width:100%;min-height:46px;border:2px solid #cbd5e1;border-radius:12px;padding:0 12px;background:#fff}
+.pri{background:var(--r);color:#fff}.gr{background:var(--g);color:#fff}.ye{background:#fef3c7;color:var(--a)}.bl{background:#dbeafe;color:var(--b)}.rd{background:#fee2e2;color:var(--r)}.gy{background:#e2e8f0}
+.card{background:#fff;border-radius:14px;padding:12px;margin-bottom:8px;border-left:6px solid var(--a);display:flex;gap:10px;box-shadow:0 1px 3px #0002}
+.card.delivered{border-color:var(--g);opacity:.7}.card.pending{border-color:var(--a)}.card:not(.pending):not(.delivered){border-color:var(--r)}
+.n{background:#0f172a;color:#fff;border-radius:50%;width:32px;height:32px;display:grid;place-items:center;font-weight:700;flex:none}
+.card h3{font-size:17px}.card p{font-size:14px;color:#475569}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;display:inline-block;margin-top:4px}
+#sheet{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;justify-content:center;z-index:9}
+#sheet>div{background:#fff;width:100%;max-width:480px;max-height:92dvh;overflow:auto;border-radius:20px 20px 0 0;padding:16px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+canvas#sig{width:100%;height:120px;border:2px dashed #94a3b8;border-radius:12px;touch-action:none;background:#fff}
+#map{height:60dvh;border-radius:12px}
+#toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:99px;display:none;z-index:99;font-size:14px}
+h2{font-size:15px;margin:12px 0 6px}img.pf{max-width:100%;border-radius:10px;margin-top:6px}
+</style></head><body>
+<header><div><h1>डाक साथी</h1><small id="net"></small></div><button class="gy" id="syncBtn" onclick="sync(1)"></button></header>
+<div class="stats"><div>Total<b id="sT">0</b></div><div style="color:var(--g)"><span id="l1"></span><b id="sD">0</b></div><div style="color:var(--a)"><span id="l2"></span><b id="sP">0</b></div><div style="color:var(--b)">Sync Q<b id="sQ">0</b></div></div>
+<div class="bar"><i id="pb"></i></div>
+<main id="v"></main>
+<nav class="tabs"><button data-t="list"></button><button data-t="map"></button><button data-t="rep"></button><button data-t="set"></button></nav>
+<div id="sheet" onclick="if(event.target==this)closeSheet()"><div id="sc"></div></div><div id="toast"></div>
+<input type="file" id="csvIn" accept=".csv,text/csv" hidden>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),T={
+hi:{list:'📋 सूची',map:'🗺️ नक्शा',rep:'📊 रिपोर्ट',set:'⚙️ सेटिंग',done:'पहुँचा',pend:'बाकी',near:'🧭 पास वाला पहले',search:'नाम / पता खोजें',all:'सभी',delivered:'पहुँचा दिया',pending:'बाकी',na:'घर पर नहीं',wa:'गलत पता',ret:'वापस',sig:'हस्ताक्षर',clr:'मिटाएं',photo:'📸 फोटो',call:'📞 कॉल',nav:'🧭 रास्ता',save:'सेव',close:'बंद',sync:'🔄 सिंक',empty:'कोई डाक नहीं। सेटिंग में CSV डालें या डेमो लोड करें।',off:'ऑफलाइन',on:'ऑनलाइन',issue:'समस्या',scan:'📷 पर्ची स्कैन',ocrnote:'पर्ची की साफ़ फोटो लें (छपी हुई पर्ची बेहतर)। हर डाक की एक लाइन बनेगी — ज़रूरत हो तो ठीक कर लें। पहली बार इंटरनेट चाहिए।',geo:'📍 लोकेशन खोजें',add:'जोड़ें',pin:'📍 यहीं पिन करें',read:'पढ़ रहा है',approx:'≈ अनुमानित लोकेशन',nogeo:'लोकेशन नहीं'},
+en:{list:'📋 List',map:'🗺️ Map',rep:'📊 Report',set:'⚙️ Settings',done:'Done',pend:'Pending',near:'🧭 Nearest First',search:'Search name / address',all:'All',delivered:'Delivered',pending:'Pending',na:'Not Available',wa:'Wrong Address',ret:'Return',sig:'Signature',clr:'Clear',photo:'📸 Photo',call:'📞 Call',nav:'🧭 Navigate',save:'Save',close:'Close',sync:'🔄 Sync',empty:'No items. Import a CSV or load demo in Settings.',off:'Offline',on:'Online',issue:'Issues',scan:'📷 Scan Slip',ocrnote:'Take a clear photo of the slip (printed works best). One line per item will be made; edit if needed. Internet needed the first time.',geo:'📍 Find locations',add:'Add',pin:'📍 Pin here',read:'Reading',approx:'≈ approximate location',nogeo:'No location'}};
+let S={d:[],lang:'hi',url:'',pos:null},tab='list',flt='all',q='',cur=null,tmp={},map;
+const t=k=>T[S.lang][k],ST={delivered:'gr',pending:'ye',na:'bl',wa:'rd',ret:'rd'};
+const db=new Promise(r=>{const o=indexedDB.open('daak',1);o.onupgradeneeded=()=>o.result.createObjectStore('kv');o.onsuccess=()=>r(o.result)});
+const idb=async(m,k,v)=>{const d=await db;return new Promise(r=>{const s=d.transaction('kv',m=='get'?'readonly':'readwrite').objectStore('kv'),x=m=='get'?s.get(k):s.put(v,k);x.onsuccess=()=>r(x.result)})};
+const save=()=>idb('put','s',S),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m){const e=$('#toast');e.textContent=m;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2500)}
+function demo(){const p=[['Ramesh Sharma','12 Barakhamba Rd, Connaught Place','9876500001',28.6304,77.2177],['Sunita Devi','45 Janpath','9876500002',28.6258,77.2185],['Mohd. Iqbal','7 Kasturba Gandhi Marg','9876500003',28.6289,77.2255],['Anil Verma','88 Tolstoy Marg','9876500004',28.6270,77.2208],['Geeta Singh','3 Hailey Rd','9876500005',28.6280,77.2240]];
+S.d=p.map((x,i)=>({id:'D'+(i+1),name:x[0],addr:x[1],phone:x[2],lat:x[3],lng:x[4],type:i%2?'Parcel':'Letter',st:'pending',sy:1}))}
+function csv(txt){const rows=[];let r=[''],qt=0;for(const c of txt.replace(/\r/g,'')){if(c=='"')qt=!qt;else if(c==','&&!qt)r.push('');else if(c=='\n'&&!qt){rows.push(r);r=['']}else r[r.length-1]+=c}rows.push(r);
+const h=rows.shift().map(x=>x.trim().toLowerCase());const g=(r,k)=>(r[h.indexOf(k)]||'').trim();
+return rows.filter(r=>r.join('').trim()).map((r,i)=>({id:g(r,'tracking_id')||'I'+Date.now()%1e6+i,name:g(r,'name'),addr:g(r,'address'),phone:g(r,'phone'),type:g(r,'type')||'Letter',lat:parseFloat(g(r,'lat'))||null,lng:parseFloat(g(r,'lng'))||null,st:'pending',sy:1}))}
+const hav=(a,b)=>{const R=6371,d=Math.PI/180,x=(b.lat-a.lat)*d,y=(b.lng-a.lng)*d,z=Math.sin(x/2)**2+Math.cos(a.lat*d)*Math.cos(b.lat*d)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(z))};
+function nearest(){const go=p=>{let L=S.d.filter(x=>x.st=='pending'&&x.lat),rest=S.d.filter(x=>x.st=='pending'&&!x.lat),o=[];let c=p||L[0];if(!c){toast('No coordinates');return}
+if(!p){o.push(L.shift())}while(L.length){let bi=0,bd=1e9;L.forEach((x,i)=>{const d=hav(c,x);if(d<bd){bd=d;bi=i}});c=L.splice(bi,1)[0];o.push(c)}
+o.concat(rest).forEach((x,i)=>x.o=i+1);S.d.filter(x=>x.st!='pending').forEach(x=>x.o=999);save();render();toast('✓ '+t('near'))};
+if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>go({lat:p.coords.latitude,lng:p.coords.longitude}),()=>go(),{timeout:6000,maximumAge:6e5});else go()}
+async function sync(m){if(!navigator.onLine){m&&toast(t('off'));return}const qd=S.d.filter(x=>x.st!='pending'&&!x.sy);if(!qd.length){m&&toast('✓ Synced');return}
+if(S.url){try{const r=await fetch(S.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(qd)});if(!r.ok)throw 0}catch(e){toast('Sync failed');return}}
+qd.forEach(x=>x.sy=1);save();render();toast('✓ '+qd.length+' synced')}
+function head(){const d=S.d,D=d.filter(x=>x.st=='delivered').length,P=d.filter(x=>x.st=='pending').length;
+$('#sT').textContent=d.length;$('#sD').textContent=D;$('#sP').textContent=P;$('#sQ').textContent=d.filter(x=>x.st!='pending'&&!x.sy).length;
+$('#l1').textContent=t('done');$('#l2').textContent=t('pend');$('#pb').style.width=(d.length?(d.length-P)/d.length*100:0)+'%';$('#syncBtn').textContent=t('sync');
+$('#net').textContent=(navigator.onLine?'🟢 '+t('on'):'🔴 '+t('off'));document.querySelectorAll('.tabs button').forEach(b=>{b.textContent=t(b.dataset.t);b.className=b.dataset.t==tab?'on':''})}
+function render(){head();const v=$('#v');if(tab=='list')list(v);else if(tab=='map')mapv(v);else if(tab=='rep')rep(v);else set(v)}
+function list(v){const f=['all','pending','delivered','issue'],mg=S.d.filter(x=>!x.lat&&x.addr).length;let L=S.d.filter(x=>(flt=='all'||(flt=='issue'?!['pending','delivered'].includes(x.st):x.st==flt))&&(x.name+x.addr+x.id).toLowerCase().includes(q.toLowerCase()));
+L.sort((a,b)=>((a.st!='pending')-(b.st!='pending'))||((a.o||500)-(b.o||500)));
+v.innerHTML=`<div class="row"><button class="ye" onclick="ocrOpen()">${t('scan')}</button>${mg?`<button class="bl" onclick="geo(1)">${t('geo')} (${mg})</button>`:''}</div><div class="row"><input id="qi" placeholder="${t('search')}" value="${esc(q)}"><button class="pri" style="flex:none" onclick="nearest()">${t('near')}</button></div><div class="row">${f.map(k=>`<button class="${flt==k?'pri':'gy'}" onclick="flt='${k}';render()" style="min-height:40px;font-size:13px;padding:0 4px">${t(k)}</button>`).join('')}</div>`+
+(L.length?L.map(x=>`<div class="card ${x.st}" onclick="openSheet('${x.id}')"><div class="n">${x.o&&x.o<999?x.o:'•'}</div><div><h3>${esc(x.name||x.addr)}</h3><p>${x.name?esc(x.addr):''}</p><span class="tag ${ST[x.st]||'rd'}">${x.type} • ${t(x.st)}${x.st!='pending'&&!x.sy?' ⏳':''}</span></div></div>`).join(''):`<p style="padding:20px;text-align:center;color:#64748b">${t('empty')}</p>`);
+const i=$('#qi');i.oninput=()=>{q=i.value;const p=i.selectionStart;list(v);const j=$('#qi');j.focus();j.setSelectionRange(p,p)}}
+function openSheet(id){cur=S.d.find(x=>x.id==id);tmp={photo:cur.photo,sig:cur.sig};const x=cur,nv=x.lat?`https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.addr)}`;
+$('#sc').innerHTML=`<h2 style="font-size:20px;margin:0">${esc(x.name||x.addr)}</h2><p>${x.name?esc(x.addr):''}</p><p style="color:#64748b">${x.type} • ${esc(x.id)}</p>
+<div class="g2">${x.phone?`<a href="tel:${esc(x.phone)}"><button class="bl" style="width:100%">${t('call')}</button></a>`:'<span></span>'}<a href="${nv}" target="_blank"><button class="bl" style="width:100%">${t('nav')}</button></a></div><div class="g2"><button class="gy" onclick="pinHere()">${t('pin')}</button><span id="ls" style="font-size:12px;color:#64748b;align-self:center">${x.lat?(x.ap?t('approx'):'✓ '+x.lat.toFixed(4)+', '+x.lng.toFixed(4)):t('nogeo')}</span></div>
+<label class="pri" style="display:block;text-align:center;padding:14px;border-radius:12px;font-weight:700">${t('photo')}<input type="file" accept="image/*" capture="environment" hidden onchange="shot(this)"></label><div id="pv">${tmp.photo?`<img class="pf" src="${tmp.photo}">`:''}</div>
+<h2>${t('sig')} <button class="gy" style="min-height:32px;font-size:12px" onclick="sigClr()">${t('clr')}</button></h2><canvas id="sig"></canvas>
+<div class="g2"><button class="gr" onclick="setSt('delivered')">✅ ${t('delivered')}</button><button class="bl" onclick="setSt('na')">🚪 ${t('na')}</button><button class="rd" onclick="setSt('wa')">📍 ${t('wa')}</button><button class="rd" onclick="setSt('ret')">↩️ ${t('ret')}</button></div>
+${x.st!='pending'?`<button class="ye" style="width:100%;margin-bottom:8px" onclick="setSt('pending')">↺ ${t('pending')}</button>`:''}<button class="gy" style="width:100%" onclick="closeSheet()">${t('close')}</button>`;
+$('#sheet').style.display='flex';sigInit()}
+const closeSheet=()=>$('#sheet').style.display='none';
+function shot(i){const f=i.files[0];if(!f)return;const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,640/im.width);c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);tmp.photo=c.toDataURL('image/jpeg',.6);$('#pv').innerHTML=`<img class="pf" src="${tmp.photo}">`};im.src=URL.createObjectURL(f)}
+let drew=0;function sigInit(){const c=$('#sig'),r=c.getBoundingClientRect();c.width=r.width;c.height=r.height;const g=c.getContext('2d');g.lineWidth=3;g.lineCap='round';drew=0;
+if(tmp.sig){const im=new Image();im.onload=()=>g.drawImage(im,0,0,c.width,c.height);im.src=tmp.sig}let d=0;const p=e=>{const b=c.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+c.onpointerdown=e=>{d=1;drew=1;c.setPointerCapture(e.pointerId);g.beginPath();g.moveTo(...p(e))};c.onpointermove=e=>{if(d){g.lineTo(...p(e));g.stroke()}};c.onpointerup=()=>d=0}
+function sigClr(){const c=$('#sig');c.getContext('2d').clearRect(0,0,c.width,c.height);drew=0;tmp.sig=null}
+function setSt(s){const x=cur;x.st=s;x.ts=new Date().toISOString();x.sy=0;if(s=='delivered'){x.photo=tmp.photo;if(drew)x.sig=$('#sig').toDataURL('image/png');else if(!tmp.sig)x.sig=null}
+if(s=='pending'){x.sy=1}save();closeSheet();render();sync()}
+function mapv(v){v.innerHTML='<div id="map"></div>';if(typeof L=='undefined'){v.innerHTML='<p style="padding:20px">Map needs internet once to load.</p>';return}
+map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OSM'}).addTo(map);const c={pending:'#d97706',delivered:'#15803d'},pts=[];
+S.d.filter(x=>x.lat).forEach(x=>{pts.push([x.lat,x.lng]);L.marker([x.lat,x.lng],{icon:L.divIcon({className:'',html:`<div style="background:${c[x.st]||'#b91c1c'};color:#fff;border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font-weight:700;border:2px solid #fff">${x.o&&x.o<999?x.o:''}</div>`,iconSize:[28,28]})}).addTo(map).on('click',()=>openSheet(x.id))});
+pts.length?map.fitBounds(pts,{padding:[30,30]}):map.setView([28.63,77.22],12)}
+function rep(v){const c=k=>S.d.filter(x=>x.st==k).length;v.innerHTML=`<h2>${new Date().toLocaleDateString()}</h2>`+['delivered','pending','na','wa','ret'].map(k=>`<div class="card" style="border-color:#94a3b8"><h3>${t(k)}</h3><b style="margin-left:auto;font-size:24px">${c(k)}</b></div>`).join('')+`<button class="pri" style="width:100%" onclick="exp()">⬇️ CSV</button>`}
+function exp(){const h='id,name,address,phone,type,status,time,synced\n',b=S.d.map(x=>[x.id,x.name,x.addr,x.phone,x.type,x.st,x.ts||'',x.sy?1:0].map(s=>'"'+String(s??'').replace(/"/g,'""')+'"').join(',')).join('\n');dl(h+b,'daak-report-'+new Date().toISOString().slice(0,10)+'.csv')}
+function dl(s,n){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/csv'}));a.download=n;a.click()}
+function set(v){v.innerHTML=`<h2>Language / भाषा</h2><div class="row"><button class="${S.lang=='hi'?'pri':'gy'}" onclick="S.lang='hi';save();render()">हिन्दी</button><button class="${S.lang=='en'?'pri':'gy'}" onclick="S.lang='en';save();render()">English</button></div>
+<h2>CSV</h2><div class="row"><button class="pri" onclick="$('#csvIn').click()">📥 Import CSV</button><button class="gy" onclick="dl('tracking_id,name,address,phone,type,lat,lng\\nA1,Ramesh,\\"12 Main Rd, Delhi\\",9876500000,Letter,28.63,77.22\\n','sample.csv')">Sample</button></div>
+<div class="row"><button class="bl" onclick="demo();save();render()">Demo</button><button class="rd" onclick="if(confirm('Delete all?')){S.d=[];save();render()}">🗑️ Clear</button></div>
+<h2>Sync URL (optional)</h2><input id="su" placeholder="https://your-server/api/sync" value="${esc(S.url)}" onchange="S.url=this.value.trim();save()"><p style="font-size:12px;color:#64748b;margin-top:6px">Empty = data stays on phone only. POST JSON array on sync.</p>`}
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function nom(a){const p=a.split(',').map(s=>s.trim()).filter(Boolean),qs=[[a,0]];if(p.length>2)qs.push([p.slice(-3).join(', '),1]);
+for(const[q,ap]of qs){try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q='+encodeURIComponent(q));const j=await r.json();if(j[0])return[+j[0].lat,+j[0].lon,ap]}catch(e){return undefined}await sleep(1100)}return null}
+let gb=0;
+async function geo(m){if(gb)return;if(!navigator.onLine){m&&toast(t('off'));return}S.gc=S.gc||{};
+const L=S.d.filter(x=>!x.lat&&x.addr&&(m||!x.gf));if(!L.length)return;gb=1;let ok=0,i=0;
+for(const x of L){toast('📍 '+(++i)+'/'+L.length);const k=x.addr.toLowerCase();let r=S.gc[k];
+if(r===undefined||(m&&r===null)){r=await nom(x.addr);if(r===undefined)break;S.gc[k]=r;await sleep(1100)}
+if(r){x.lat=r[0];x.lng=r[1];x.ap=r[2];x.gf=0;ok++}else x.gf=1}
+gb=0;save();render();toast('📍 '+ok+'/'+L.length)}
+function pinHere(){if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(p=>{cur.lat=p.coords.latitude;cur.lng=p.coords.longitude;cur.ap=0;cur.gf=0;save();$('#ls').textContent='✓ '+cur.lat.toFixed(4)+', '+cur.lng.toFixed(4);toast('📍 OK')},()=>toast('GPS?'),{enableHighAccuracy:true,timeout:15000})}
+function ocrOpen(){$('#sc').innerHTML=`<h2 style="font-size:20px;margin:0">${t('scan')}</h2><p style="font-size:13px;color:#64748b;margin:6px 0 10px">${t('ocrnote')}</p><label class="pri" style="display:block;text-align:center;padding:14px;border-radius:12px;font-weight:700">📸<input type="file" accept="image/*" hidden onchange="ocrRun(this)"></label><div id="ocs" style="margin-top:10px"></div><button class="gy" style="width:100%;margin-top:8px" onclick="closeSheet()">${t('close')}</button>`;$('#sheet').style.display='flex'}
+async function ocrRun(i){const f=i.files[0];if(!f)return;const o=$('#ocs');o.textContent='⏳ '+t('read');
+try{if(typeof Tesseract=='undefined')await new Promise((a,b)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.crossOrigin='anonymous';s.onload=a;s.onerror=b;document.head.append(s)});
+const im=await createImageBitmap(f),k=Math.min(1,1800/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;const g=c.getContext('2d');g.drawImage(im,0,0,c.width,c.height);
+const px=g.getImageData(0,0,c.width,c.height),d=px.data;for(let j=0;j<d.length;j+=4){let v=d[j]*.3+d[j+1]*.59+d[j+2]*.11;v=Math.max(0,Math.min(255,(v-110)*1.6+110));d[j]=d[j+1]=d[j+2]=v}g.putImageData(px,0,0);
+const w=await Tesseract.createWorker('hin+eng',1,{logger:m=>{if(m.progress!=null)o.textContent='⏳ '+t('read')+' '+Math.round(m.progress*100)+'%'}});
+const r=await w.recognize(c);await w.terminate();
+const lines=r.data.text.split('\n').map(l=>l.replace(/\s+/g,' ').trim()).filter(l=>l.length>6);
+o.innerHTML=`<textarea id="ot" style="width:100%;height:180px;border:2px solid #cbd5e1;border-radius:12px;padding:8px;font:14px system-ui">${esc(lines.join('\n'))}</textarea><button class="gr" style="width:100%;margin-top:8px" onclick="ocrAdd()">${t('add')}</button>`}
+catch(e){o.textContent='❌ OCR failed — internet needed the first time.'}}
+function ocrAdd(){const n=$('#ot').value.split('\n').map(l=>l.trim()).filter(Boolean).map((l,i)=>{const id=(l.match(/[A-Za-z]{2}\d{9}[A-Za-z]{2}/)||[''])[0].toUpperCase(),ph=(l.match(/(?:^|\D)([6-9]\d{9})(?!\d)/)||[])[1]||'';
+const s=l.replace(id,'').replace(ph,'').replace(/\s+/g,' ').trim(),p=s.split(/[,;|]/).map(x=>x.trim()).filter(Boolean);
+return{id:id||'O'+Date.now()%1e6+i,name:p.length>1?p[0]:'',addr:p.length>1?p.slice(1).join(', '):s,phone:ph,type:id||/parcel|पार्सल/i.test(l)?'Parcel':'Letter',lat:null,lng:null,st:'pending',sy:1}});
+if(!n.length)return;S.d=S.d.concat(n);save();closeSheet();tab='list';render();toast(n.length+' +');geo()}
+$('#csvIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;const n=csv(await f.text());S.d=S.d.concat(n);await save();tab='list';render();toast(n.length+' imported');geo();e.target.value=''};
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
+addEventListener('online',()=>{render();sync()});addEventListener('offline',render);
+(async()=>{const s=await idb('get','s');if(s)S=Object.assign(S,s);else demo();render();sync();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js')})();
+</script></body></html>
