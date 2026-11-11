@@ -1,0 +1,3 @@
+trackingId,recipientName,address,phone,articleType,lat,lng,distanceKm
+ED123456789IN,Asha Verma,"House 12, Main Road",9876543210,Speed Post,23.25,77.41,0.8
+RP987654321IN,Rahul Singh,"Flat 4, Green Colony",,Registered Letter,,,1.2

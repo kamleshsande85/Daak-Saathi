@@ -1,0 +1,19 @@
+{
+  "name": "Daak Saathi - Delivery Assistant",
+  "short_name": "Daak Saathi",
+  "description": "Offline-first delivery list and field status tracker",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f1f5f9",
+  "theme_color": "#b91c1c",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
