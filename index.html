@@ -8,7 +8,7 @@
 <style>
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 :root{--r:#b91c1c;--g:#15803d;--a:#b45309;--b:#1d4ed8;--bg:#f1f5f9}
-body{font:16px system-ui,sans-serif;background:var(--bg);color:#0f172a;display:flex;flex-direction:column;height:100dvh;max-width:480px;margin:auto}
+body{font:16px system-ui,sans-serif;background:var(--bg);color:#0f172a;display:flex;flex-direction:column;height:100dvh;max-width:1200px;margin:auto}
 header{background:var(--r);color:#fff;padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
 header h1{font-size:19px}header small{font-size:12px;opacity:.9}
 button{font:inherit;border:0;border-radius:12px;min-height:48px;padding:0 14px;font-weight:700;cursor:pointer}
@@ -34,7 +34,7 @@ canvas#sig{width:100%;height:120px;border:2px dashed #94a3b8;border-radius:12px;
 #map{height:60dvh;border-radius:12px}
 #toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:99px;display:none;z-index:99;font-size:14px}
 h2{font-size:15px;margin:12px 0 6px}img.pf{max-width:100%;border-radius:10px;margin-top:6px}
-</style></head><body>
+@media(min-width:800px){body{padding:16px;gap:8px}header{border-radius:16px;padding:20px}.stats{border-radius:14px;gap:12px}.stats div{padding:16px}.stats b{font-size:32px}.tabs{border-radius:14px;order:-1}.card{padding:18px}#sheet{align-items:center}#sheet>div{max-width:680px;border-radius:20px}main{padding:16px}}button:focus-visible,input:focus-visible{outline:3px solid #2563eb;outline-offset:2px}.row{flex-wrap:wrap}.row>*{min-width:0}</style></head><body>
 <header><div><h1>डाक साथी</h1><small id="net"></small></div><button class="gy" id="syncBtn" onclick="sync(1)"></button></header>
 <div class="stats"><div>Total<b id="sT">0</b></div><div style="color:var(--g)"><span id="l1"></span><b id="sD">0</b></div><div style="color:var(--a)"><span id="l2"></span><b id="sP">0</b></div><div style="color:var(--b)">Sync Q<b id="sQ">0</b></div></div>
 <div class="bar"><i id="pb"></i></div>
@@ -57,27 +57,31 @@ function demo(){const p=[['Ramesh Sharma','12 Barakhamba Rd, Connaught Place','9
 S.d=p.map((x,i)=>({id:'D'+(i+1),name:x[0],addr:x[1],phone:x[2],lat:x[3],lng:x[4],type:i%2?'Parcel':'Letter',st:'pending',sy:1}))}
 function csv(txt){const rows=[];let r=[''],qt=0;for(const c of txt.replace(/\r/g,'')){if(c=='"')qt=!qt;else if(c==','&&!qt)r.push('');else if(c=='\n'&&!qt){rows.push(r);r=['']}else r[r.length-1]+=c}rows.push(r);
 const h=rows.shift().map(x=>x.trim().toLowerCase());const g=(r,k)=>(r[h.indexOf(k)]||'').trim();
-return rows.filter(r=>r.join('').trim()).map((r,i)=>({id:g(r,'tracking_id')||'I'+Date.now()%1e6+i,name:g(r,'name'),addr:g(r,'address'),phone:g(r,'phone'),type:g(r,'type')||'Letter',bo:g(r,'booking_office'),pt:g(r,'product'),bd:g(r,'booking_date'),lat:parseFloat(g(r,'lat'))||null,lng:parseFloat(g(r,'lng'))||null,st:'pending',sy:1}))}
+return rows.filter(r=>r.join('').trim()).map((r,i)=>({id:(g(r,'tracking_id')||g(r,'trackingid'))||'I'+Date.now()%1e6+i,name:g(r,'name')||g(r,'recipientname'),addr:g(r,'address'),phone:g(r,'phone'),type:g(r,'type')||g(r,'articletype')||'Letter',bo:g(r,'booking_office'),pt:g(r,'product'),bd:g(r,'booking_date'),lat:parseFloat(g(r,'lat'))||null,lng:parseFloat(g(r,'lng'))||null,st:'pending',sy:1}))}
 const hav=(a,b)=>{const R=6371,d=Math.PI/180,x=(b.lat-a.lat)*d,y=(b.lng-a.lng)*d,z=Math.sin(x/2)**2+Math.cos(a.lat*d)*Math.cos(b.lat*d)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(z))};
 function nearest(){const go=p=>{let L=S.d.filter(x=>x.st=='pending'&&x.lat),rest=S.d.filter(x=>x.st=='pending'&&!x.lat),o=[];let c=p||L[0];if(!c){toast('No coordinates');return}
 if(!p){o.push(L.shift())}while(L.length){let bi=0,bd=1e9;L.forEach((x,i)=>{const d=hav(c,x);if(d<bd){bd=d;bi=i}});c=L.splice(bi,1)[0];o.push(c)}
 o.concat(rest).forEach((x,i)=>x.o=i+1);S.d.filter(x=>x.st!='pending').forEach(x=>x.o=999);save();render();toast('✓ '+t('near'))};
 if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>go({lat:p.coords.latitude,lng:p.coords.longitude}),()=>go(),{timeout:6000,maximumAge:6e5});else go()}
-async function sync(m){if(!navigator.onLine){m&&toast(t('off'));return}const qd=S.d.filter(x=>x.st!='pending'&&!x.sy);if(!qd.length){m&&toast('✓ Synced');return}
-if(S.url){try{const r=await fetch(S.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(qd)});if(!r.ok)throw 0}catch(e){toast('Sync failed');return}}
-qd.forEach(x=>x.sy=1);save();render();toast('✓ '+qd.length+' synced')}
+let syncing=false;
+async function sync(m){if(syncing)return;if(!navigator.onLine||!S.url||!S.token){if(m)toast('Offline or backup not configured');return}
+const qd=S.d.filter(x=>!x.sy).map(x=>({id:x.id,revision:x.rev,payload:structuredClone(x)}));if(!qd.length){if(m)toast('No pending changes');return}
+syncing=true;try{const u=new URL(S.url);if(u.protocol!=='https:'&&!(u.protocol==='http:'&&['localhost','127.0.0.1'].includes(u.hostname)))throw Error('HTTPS required');
+const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.token},body:JSON.stringify({changes:qd}),signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Sync failed');const a=await r.json();if(!Array.isArray(a.accepted))throw Error('Invalid acknowledgement');
+for(const x of S.d){if(a.accepted.some(y=>y.id===x.id&&y.revision===x.rev))x.sy=1}await save();render();if(m)toast('Backup acknowledged')}catch(e){if(m)toast('Backup failed; changes retained')}finally{syncing=false}}
+function dirty(x){x.rev=crypto.randomUUID();x.sy=0}
 function head(){const d=S.d,D=d.filter(x=>x.st=='delivered').length,P=d.filter(x=>x.st=='pending').length;
-$('#sT').textContent=d.length;$('#sD').textContent=D;$('#sP').textContent=P;$('#sQ').textContent=d.filter(x=>x.st!='pending'&&!x.sy).length;
+$('#sT').textContent=d.length;$('#sD').textContent=D;$('#sP').textContent=P;$('#sQ').textContent=d.filter(x=>!x.sy).length;
 $('#l1').textContent=t('done');$('#l2').textContent=t('pend');$('#pb').style.width=(d.length?(d.length-P)/d.length*100:0)+'%';$('#syncBtn').textContent=t('sync');
 $('#net').textContent=(navigator.onLine?'🟢 '+t('on'):'🔴 '+t('off'));document.querySelectorAll('.tabs button').forEach(b=>{b.textContent=t(b.dataset.t);b.className=b.dataset.t==tab?'on':''})}
 function render(){head();const v=$('#v');if(tab=='list')list(v);else if(tab=='map')mapv(v);else if(tab=='rep')rep(v);else set(v)}
 function list(v){const f=['all','pending','delivered','issue'],mg=S.d.filter(x=>!x.lat&&x.addr).length;let L=S.d.filter(x=>(flt=='all'||(flt=='issue'?!['pending','delivered'].includes(x.st):x.st==flt))&&(x.name+x.addr+x.id).toLowerCase().includes(q.toLowerCase()));
 L.sort((a,b)=>((a.st!='pending')-(b.st!='pending'))||((a.o||500)-(b.o||500)));
 v.innerHTML=`<div class="row"><button class="ye" onclick="ocrOpen()">${t('scan')}</button>${mg?`<button class="bl" onclick="geo(1)">${t('geo')} (${mg})</button>`:''}</div><div class="row"><input id="qi" placeholder="${t('search')}" value="${esc(q)}"><button class="pri" style="flex:none" onclick="nearest()">${t('near')}</button></div><div class="row">${f.map(k=>`<button class="${flt==k?'pri':'gy'}" onclick="flt='${k}';render()" style="min-height:40px;font-size:13px;padding:0 4px">${t(k)}</button>`).join('')}</div>`+
-(L.length?L.map(x=>`<div class="card ${x.st}" onclick="openSheet('${x.id}')"><div class="n">${x.o&&x.o<999?x.o:'•'}</div><div><h3>${esc(x.name||x.addr)}</h3><p>${x.name?esc(x.addr):''}</p>${x.bd?`<p style="font-size:12px">📅 ${esc(x.bd)} • ${esc(x.bo||'')}</p>`:''}<span class="tag ${ST[x.st]||'rd'}">${x.type} • ${t(x.st)}${x.st!='pending'&&!x.sy?' ⏳':''}</span></div></div>`).join(''):`<p style="padding:20px;text-align:center;color:#64748b">${t('empty')}</p>`);
-const i=$('#qi');i.oninput=()=>{q=i.value;const p=i.selectionStart;list(v);const j=$('#qi');j.focus();j.setSelectionRange(p,p)}}
+(L.length?L.map(x=>`<div class="card ${x.st}" data-id="${esc(x.id)}"><div class="n">${x.o&&x.o<999?x.o:'•'}</div><div><h3>${esc(x.name||x.addr)}</h3><p>${x.name?esc(x.addr):''}</p>${x.bd?`<p style="font-size:12px">📅 ${esc(x.bd)} • ${esc(x.bo||'')}</p>`:''}<span class="tag ${ST[x.st]||'rd'}">${esc(x.type)} • ${t(x.st)}${!x.sy?' ⏳':''}</span></div></div>`).join(''):`<p style="padding:20px;text-align:center;color:#64748b">${t('empty')}</p>`);
+v.querySelectorAll('[data-id]').forEach(el=>el.onclick=()=>openSheet(el.dataset.id));const i=$('#qi');i.oninput=()=>{q=i.value;const p=i.selectionStart;list(v);const j=$('#qi');j.focus();j.setSelectionRange(p,p)}}
 function openSheet(id){cur=S.d.find(x=>x.id==id);tmp={photo:cur.photo,sig:cur.sig};const x=cur,nv=x.lat?`https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.addr)}`;
-$('#sc').innerHTML=`<h2 style="font-size:20px;margin:0">${esc(x.name||x.addr)}</h2><p>${x.name?esc(x.addr):''}</p><p style="color:#64748b">${x.type} • ${esc(x.id)}${x.bd?' • 📅 '+esc(x.bd):''}${x.bo?' • '+esc(x.bo):''}</p>
+$('#sc').innerHTML=`<h2 style="font-size:20px;margin:0">${esc(x.name||x.addr)}</h2><p>${x.name?esc(x.addr):''}</p><p style="color:#64748b">${esc(x.type)} • ${esc(x.id)}${x.bd?' • 📅 '+esc(x.bd):''}${x.bo?' • '+esc(x.bo):''}</p>
 <div class="g2">${x.phone?`<a href="tel:${esc(x.phone)}"><button class="bl" style="width:100%">${t('call')}</button></a>`:'<span></span>'}<a href="${nv}" target="_blank"><button class="bl" style="width:100%">${t('nav')}</button></a></div><div class="g2"><button class="gy" onclick="pinHere()">${t('pin')}</button><span id="ls" style="font-size:12px;color:#64748b;align-self:center">${x.lat?(x.ap?t('approx'):'✓ '+x.lat.toFixed(4)+', '+x.lng.toFixed(4)):t('nogeo')}</span></div>
 <label class="pri" style="display:block;text-align:center;padding:14px;border-radius:12px;font-weight:700">${t('photo')}<input type="file" accept="image/*" capture="environment" hidden onchange="shot(this)"></label><div id="pv">${tmp.photo?`<img class="pf" src="${tmp.photo}">`:''}</div>
 <h2>${t('sig')} <button class="gy" style="min-height:32px;font-size:12px" onclick="sigClr()">${t('clr')}</button></h2><canvas id="sig"></canvas>
@@ -90,8 +94,8 @@ let drew=0;function sigInit(){const c=$('#sig'),r=c.getBoundingClientRect();c.wi
 if(tmp.sig){const im=new Image();im.onload=()=>g.drawImage(im,0,0,c.width,c.height);im.src=tmp.sig}let d=0;const p=e=>{const b=c.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
 c.onpointerdown=e=>{d=1;drew=1;c.setPointerCapture(e.pointerId);g.beginPath();g.moveTo(...p(e))};c.onpointermove=e=>{if(d){g.lineTo(...p(e));g.stroke()}};c.onpointerup=()=>d=0}
 function sigClr(){const c=$('#sig');c.getContext('2d').clearRect(0,0,c.width,c.height);drew=0;tmp.sig=null}
-function setSt(s){const x=cur;x.st=s;x.ts=new Date().toISOString();x.sy=0;x.rcv=$('#rc').value.trim();x.rph=$('#rp').value.trim();if(s=='delivered'&&x.lat&&!x.ap)(S.pl=S.pl||{})[pk(x)]=[x.lat,x.lng];if(s=='delivered'){x.photo=tmp.photo;if(drew)x.sig=$('#sig').toDataURL('image/png');else if(!tmp.sig)x.sig=null}
-if(s=='pending'){x.sy=1}save();closeSheet();render();sync()}
+function setSt(s){const x=cur;x.st=s;x.ts=new Date().toISOString();dirty(x);x.rcv=$('#rc').value.trim();x.rph=$('#rp').value.trim();if(s=='delivered'&&x.lat&&!x.ap)(S.pl=S.pl||{})[pk(x)]=[x.lat,x.lng];if(s=='delivered'){x.photo=tmp.photo;if(drew)x.sig=$('#sig').toDataURL('image/png');else if(!tmp.sig)x.sig=null}
+save();closeSheet();render();sync()}
 function mapv(v){v.innerHTML='<div id="map"></div>';if(typeof L=='undefined'){v.innerHTML='<p style="padding:20px">Map needs internet once to load.</p>';return}
 map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OSM'}).addTo(map);const c={pending:'#d97706',delivered:'#15803d'},pts=[];
 S.d.filter(x=>x.lat).forEach(x=>{pts.push([x.lat,x.lng]);L.marker([x.lat,x.lng],{icon:L.divIcon({className:'',html:`<div style="background:${c[x.st]||'#b91c1c'};color:#fff;border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font-weight:700;border:2px solid #fff">${x.o&&x.o<999?x.o:''}</div>`,iconSize:[28,28]})}).addTo(map).on('click',()=>openSheet(x.id))});
@@ -102,7 +106,8 @@ function dl(s,n){const a=document.createElement('a');a.href=URL.createObjectURL(
 function set(v){v.innerHTML=`<h2>Language / भाषा</h2><div class="row"><button class="${S.lang=='hi'?'pri':'gy'}" onclick="S.lang='hi';save();render()">हिन्दी</button><button class="${S.lang=='en'?'pri':'gy'}" onclick="S.lang='en';save();render()">English</button></div>
 <h2>CSV</h2><div class="row"><button class="pri" onclick="$('#csvIn').click()">📥 Import CSV</button><button class="gy" onclick="sampleCsv()">Sample</button></div>
 <div class="row"><button class="bl" onclick="demo();save();render()">Demo</button><button class="rd" onclick="if(confirm('Delete all?')){S.d=[];save();render()}">🗑️ Clear</button></div>
-<h2>Sync URL (optional)</h2><input id="su" placeholder="https://your-server/api/sync" value="${esc(S.url)}" onchange="S.url=this.value.trim();save()"><p style="font-size:12px;color:#64748b;margin-top:6px">Empty = data stays on phone only. POST JSON array on sync.</p>`}
+<h2>Sync URL (optional)</h2><input id="su" placeholder="https://your-server/api/sync" value="${esc(S.url)}" onchange="S.url=this.value.trim();save()"><p style="font-size:12px;color:#64748b;margin-top:6px">Empty = data stays on phone only. Authenticated backup; changes remain pending until acknowledged.</p><h2>Backup access token</h2><input type="password" autocomplete="off" value="${esc(S.token||'')}" onchange="S.token=this.value.trim();save()"><button class="gy" onclick="backupLocal()">Export local backup</button>`}
+function backupLocal(){const {token,url,...data}=S;dl(JSON.stringify(data),'daak-backup.json')}
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function nom(a){const p=a.split(',').map(s=>s.trim()).filter(Boolean),qs=[[a,0]];if(p.length>2)qs.push([p.slice(-3).join(', '),1]);
@@ -112,9 +117,9 @@ async function geo(m){if(gb)return;if(!navigator.onLine){m&&toast(t('off'));retu
 const L=S.d.filter(x=>!x.lat&&x.addr&&(m||!x.gf));if(!L.length)return;gb=1;let ok=0,i=0;
 for(const x of L){toast('📍 '+(++i)+'/'+L.length);const k=x.addr.toLowerCase();let r=S.gc[k];
 if(r===undefined||(m&&r===null)){r=await nom(x.addr);if(r===undefined)break;S.gc[k]=r;await sleep(1100)}
-if(r){x.lat=r[0];x.lng=r[1];x.ap=x.addr.split(',').length<2?1:r[2];x.gf=0;ok++}else x.gf=1}
+if(r){x.lat=r[0];x.lng=r[1];x.ap=x.addr.split(',').length<2?1:r[2];x.gf=0;ok++}else x.gf=1;if(r)dirty(x)}
 gb=0;save();render();toast('📍 '+ok+'/'+L.length)}
-function pinHere(){if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(p=>{cur.lat=p.coords.latitude;cur.lng=p.coords.longitude;cur.ap=0;cur.gf=0;save();$('#ls').textContent='✓ '+cur.lat.toFixed(4)+', '+cur.lng.toFixed(4);toast('📍 OK')},()=>toast('GPS?'),{enableHighAccuracy:true,timeout:15000})}
+function pinHere(){if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(p=>{cur.lat=p.coords.latitude;cur.lng=p.coords.longitude;cur.ap=0;cur.gf=0;dirty(cur);save();$('#ls').textContent='✓ '+cur.lat.toFixed(4)+', '+cur.lng.toFixed(4);toast('📍 OK')},()=>toast('GPS?'),{enableHighAccuracy:true,timeout:15000})}
 const pk=x=>((x.name||'')+'|'+(x.addr||'')).toLowerCase();
 function sampleCsv(){dl('tracking_id,name,address,phone,type,booking_office,product,booking_date,lat,lng\nEC433548285IN,KRISHNA KUMAR PATRAKAR,"Pratik Journal Store, Janjgir",6266680046,SP DOC,Janjgir HO,SP_INLAND_DOC,21-8-2026,,\n','sample.csv')}
 let oimg=null,orot=0;
@@ -141,9 +146,9 @@ await w.setParameters({tessedit_pageseg_mode:'6'});const r=await w.recognize(c);
 o.innerHTML=`<p style="font-size:12px;color:#64748b;margin-bottom:6px">${t('hint')}</p><textarea id="ot" style="width:100%;height:220px;border:2px solid #cbd5e1;border-radius:12px;padding:8px;font:13px system-ui" wrap="off">${esc(parseSlip(r.data.text).join('\n'))}</textarea><button class="gr" style="width:100%;margin-top:8px" onclick="ocrAdd()">${t('add')}</button>`}
 catch(e){o.textContent='❌ OCR failed — internet needed the first time.'}}
 function ocrAdd(){S.pl=S.pl||{};const n=$('#ot').value.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(p=>p.length>1&&(p[0]||p[1])).map((p,i)=>{const x={id:p[0]||'O'+Date.now()%1e6+i,name:p[1]||'',addr:p[2]||'',phone:(p[3]||'').replace(/\D/g,'').slice(-10),bo:p[4]||'',pt:p[5]||'',bd:p[6]||'',lat:null,lng:null,st:'pending',sy:1};x.type=(x.pt||'').replace(/^SP_INLAND_/,'SP ')||'Letter';const k=S.pl[pk(x)];if(k){x.lat=k[0];x.lng=k[1];x.ap=0}return x}).filter(x=>!S.d.some(y=>y.id==x.id));
-if(!n.length)return toast('0 new');S.d=S.d.concat(n);save();closeSheet();tab='list';render();toast(n.length+' +');geo()}
-$('#csvIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;const n=csv(await f.text());S.d=S.d.concat(n);await save();tab='list';render();toast(n.length+' imported');geo();e.target.value=''};
+if(!n.length)return toast('0 new');const seen=new Set(S.d.map(x=>x.id));const valid=n.filter(x=>{if(!/^[A-Za-z0-9-]{1,80}$/.test(x.id)||!x.name||!x.addr||seen.has(x.id))return false;seen.add(x.id);dirty(x);return true});S.d=S.d.concat(valid);save();closeSheet();tab='list';render();toast(valid.length+' added')}
+$('#csvIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;const n=csv(await f.text());const seen=new Set(S.d.map(x=>x.id));const valid=n.filter(x=>{if(!/^[A-Za-z0-9-]{1,80}$/.test(x.id)||!x.name||!x.addr||seen.has(x.id))return false;seen.add(x.id);dirty(x);return true});S.d=S.d.concat(valid);await save();tab='list';render();toast(valid.length+' imported');e.target.value=''};
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;render()});
 addEventListener('online',()=>{render();sync()});addEventListener('offline',render);
-(async()=>{const s=await idb('get','s');if(s)S=Object.assign(S,s);else demo();render();sync();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js')})();
+(async()=>{const s=await idb('get','s');if(s)S=Object.assign(S,s);else demo();S.d.forEach(x=>{if(!x.rev)dirty(x)});await save();render();sync();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js')})();
 </script></body></html>
