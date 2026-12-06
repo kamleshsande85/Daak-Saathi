@@ -26,3 +26,6 @@ Locality filters and editable locality labels; nearest-neighbour plus bounded 2-
 
 ## Phase 4
 Responsive desktop sidebar, mobile six-tab navigation, overview dashboard, quick call/navigation/details, local recipient directory with new-article prefill, persistent dark mode. Dashboard shows all stored records, not daily historical totals. Browser/device and accessibility testing remain necessary.
+
+## Phase 5
+Authenticated server backup retrieval, bounded sync batches (five records per manual/online attempt), server validation, no-store API headers, AES-256-GCM encrypted export and restore using PBKDF2-SHA256 (600,000 iterations), local storage transaction completion checks, and API regression tests. Plain JSON export remains available; browser IndexedDB and server SQLite remain unencrypted. Single-user token authentication is not a complete login/session system. Server restore merges only missing IDs; server deletion and concurrent-device conflict resolution remain unimplemented. Run tests with `pip install httpx` and `python -m unittest discover -s tests -v`. CI configured; results must be verified.
