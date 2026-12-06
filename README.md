@@ -20,3 +20,6 @@ Barcode scanning, OCR accuracy testing, restore UI, deletion sync, encrypted pro
 
 ## Phase 2
 Manual entry, native photo barcode detection on supported browsers (manual fallback), date-filtered reports and browser print-to-PDF, validated merge-only local backup restore. Dates reflect latest status or entry, not full event history. Restore skips existing IDs. Backups are unencrypted. Device testing required.
+
+## Phase 3
+Locality filters and editable locality labels; nearest-neighbour plus bounded 2-opt route planning with straight-line distance (not road navigation); dashed map route; per-article status and note history; history restoration; CSV spreadsheet formula mitigation. Historical events before upgrade cannot be recovered except the latest stored status. Route estimates need GPS verification. No external routing API is used.
