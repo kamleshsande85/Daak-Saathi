@@ -23,3 +23,6 @@ Manual entry, native photo barcode detection on supported browsers (manual fallb
 
 ## Phase 3
 Locality filters and editable locality labels; nearest-neighbour plus bounded 2-opt route planning with straight-line distance (not road navigation); dashed map route; per-article status and note history; history restoration; CSV spreadsheet formula mitigation. Historical events before upgrade cannot be recovered except the latest stored status. Route estimates need GPS verification. No external routing API is used.
+
+## Phase 4
+Responsive desktop sidebar, mobile six-tab navigation, overview dashboard, quick call/navigation/details, local recipient directory with new-article prefill, persistent dark mode. Dashboard shows all stored records, not daily historical totals. Browser/device and accessibility testing remain necessary.
