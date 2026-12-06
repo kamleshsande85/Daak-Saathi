@@ -17,3 +17,6 @@ Responsive layout, existing IndexedDB, acknowledged backup with idempotent revis
 
 ## Remaining
 Barcode scanning, OCR accuracy testing, restore UI, deletion sync, encrypted proof storage, login/session management, conflict handling, PostgreSQL hosting, local OCR assets and road routing. Browser/device testing and security review required. Do not deploy the development preview for real postal data.
+
+## Phase 2
+Manual entry, native photo barcode detection on supported browsers (manual fallback), date-filtered reports and browser print-to-PDF, validated merge-only local backup restore. Dates reflect latest status or entry, not full event history. Restore skips existing IDs. Backups are unencrypted. Device testing required.
