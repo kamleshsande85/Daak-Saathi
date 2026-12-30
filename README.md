@@ -1,39 +1,63 @@
-# Daak Saathi 2.0 — development preview
-Single-user offline-first postal delivery assistant. Not an official India Post system. Use synthetic records only until privacy, authorization and security review is complete.
+# Daak Saathi 2.0
 
-## Local run
+[Open the GitHub Pages preview](https://kamleshsande85.github.io/Daak-Saathi/). Daak Saathi is a single-user, offline-first delivery assistant with a Hindi and English interface. It is an independent project. Test with synthetic records only.
+
+## Try the map
+
+1. Open **Map** or use **Open map** on the dashboard. New installations have five demo articles. **Settings → Sample CSV** provides a test file.
+2. Select **Show my location** or **Set start pin**. For a repeatable demo, enter latitude `22.007` and longitude `82.569`. You can also tap the map or a marker while placing a start pin. This sets a temporary origin and leaves delivery coordinates untouched. **Move start pin** and **Clear pin** let you change or remove it.
+3. Check **Nearest pending**. This compares straight-line distances locally, excluding completed articles, exceptions and missing pins. The missing count is shown separately. The initial suggestion becomes the target unless you already chose one. Select another pin or use the dropdown. Marking a stop complete or recording an exception advances to the next available mapped stop.
+4. Choose car, bicycle or walking and tap **Road route & ETA**. Confirm to send the two coordinates to the [FOSSGIS OSRM service](https://routing.openstreetmap.de/about.html), which logs requests. No article ID, name or address is included in the route request. The blue road line, distance, duration and arrival time are estimates without live traffic. The warning shows when a route endpoint is more than 30 m from a pin. Short first and last segments can be missing. Check the real entrance before relying on a route.
+5. **Plan from here** orders all pending stops using straight-line distances, with unpinned records last. It uses nearest-neighbour and bounded 2-opt refinement. A multi-stop plan is a separate estimate from the selected leg's online road route. **Google Maps** opens external directions. Manual start coordinates are included in that link when selected.
+
+The app requests no automatic road refresh. It discards results after a target or travel mode change, after a 50 m move or after five minutes. The public router is for light demo use only. Use a dedicated provider and review its privacy terms before scaling. © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Fix the map](https://www.openstreetmap.org/fixthemap).
+
+GPS starts on request and stops on leaving the map or hiding the page. The manual start stays in memory until cleared, leaving the map or leaving the page. The route order and total estimate can be saved, while the live and manual start coordinates stay out of saved records. **Pin here** in article details is a separate action that saves the current location as a delivery address.
+
+## Offline use and records
+
+- The app shell and Leaflet are cached after the first successful load. Map tiles need internet and reveal the area in view to the tile provider. Offline, the app still supports local records, manual coordinates, straight-line distances, nearest stops and encrypted file backups.
+- Import CSV or enter articles manually. Latitude and longitude are optional as a pair. Review OCR text and approximate pins. OCR loads an external script and language assets on demand. Barcode photo support depends on the browser. **Find locations** sends addresses to an external service after confirmation.
+- The dashboard shows all stored articles. Reports filter on latest status date or creation day. The delivery details include attempt notes, status history, photo and signature.
+- IndexedDB is local to the browser and origin. Clearing site data or changing browser profiles can remove access. Before doing so, make an encrypted backup and verify it with a separate test profile. Plain JSON and CSV exports contain readable data.
+
+## Encrypted file backup
+
+Go to **Settings → Create encrypted backup**, choose a unique passphrase of at least 12 characters and confirm it. Keep it separately. There is no passphrase reset.
+
+Use **Share to Drive or another app** if your device offers file sharing, save in a cloud-synced folder, or download the file and upload it to a private Drive folder. Confirm it appears in cloud storage. The app cannot verify completion of a system share or folder sync.
+
+Use **Restore from file** for encrypted JSON or a shared TXT file. Older JSON exports are also accepted. The app validates records and asks before merging. Existing IDs are preserved. The 30 MB file limit includes encryption overhead. Keep multiple dated copies. The encrypted snapshot contains articles, history and attached proofs. It excludes access tokens, server settings and live map state. Encryption uses the browser's Web Crypto API with AES-256-GCM, PBKDF2-SHA256, 600,000 iterations, a fresh salt and IV.
+
+## Google Drive
+
+Direct encrypted upload and restore are optional. No Google client is bundled. The file workflow above works without registration.
+
+1. In a Google Cloud project you control, enable the Google Drive API and configure the OAuth consent screen. Add your test account if the app is in testing. Request only the [drive.file scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
+2. Create an OAuth **Web application** client. Register the JavaScript origin shown under **Settings → Google Drive**, for example `https://kamleshsande85.github.io` without the project path. Use a dedicated trusted origin for sensitive data. All project pages on the same origin share browser storage.
+3. Paste the public Web Client ID in Settings. Never supply a client secret or an access token here. The ID is stored locally when used. Empty the field to forget it.
+4. Choose **Back up to Drive**, encrypt, then select the intended account. Each upload creates a separate encrypted file and checks the response ID and size. Check Drive before retrying an interrupted upload. **Restore from Drive** lists up to 20 recent app snapshots for that account and project. Manually uploaded files can be restored from the file picker.
+
+Google sign-in loads only on request. The OAuth access token is used in memory for the operation. Backups run manually. Direct Drive access needs an authorized OAuth client and a real-account test before rollout.
+
+## Local run and optional sync server
+
+For a static preview, run `python3 -m http.server 8765 --bind 127.0.0.1` and open http://127.0.0.1:8765/. GitHub Pages serves the root copy. FastAPI serves the mirrored `web/` copy.
+
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r backend/requirements.txt
+pip install -r backend/requirements.txt httpx
 export DAAK_TOKEN=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
-echo "$DAAK_TOKEN"
 uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
-Open http://127.0.0.1:8000. In Settings set backup URL to http://127.0.0.1:8000/api/sync and paste the generated token. Keep the token private. The backend is single-user/single-device preview; SQLite must reside on persistent storage. Never commit database or tokens. Local export contains personal information if real records are used.
 
-## Phase 1
-Responsive layout, existing IndexedDB, acknowledged backup with idempotent revisions, CSV alias support and deduplication, local JSON export, existing OCR and nearest-first routing. No external automatic geocoding on CSV or OCR import. Explicit geocoding can disclose addresses to a third party; use only authorized synthetic data.
+Open http://127.0.0.1:8000. To test the separate server sync feature, use **Settings → Advanced** and the URL `http://127.0.0.1:8000/api/sync` with the local token. Keep that token private. Leave sync unconfigured on the public preview. This feature sends readable records to the server in acknowledged batches of five. The browser stores that token locally. Use persistent storage for SQLite. Server restore only merges missing IDs. Local clearing does not delete backups.
 
-## Remaining
-Barcode scanning, OCR accuracy testing, restore UI, deletion sync, encrypted proof storage, login/session management, conflict handling, PostgreSQL hosting, local OCR assets and road routing. Browser/device testing and security review required. Do not deploy the development preview for real postal data.
+## Verification
 
-## Phase 2
-Manual entry, native photo barcode detection on supported browsers (manual fallback), date-filtered reports and browser print-to-PDF, validated merge-only local backup restore. Dates reflect latest status or entry, not full event history. Restore skips existing IDs. Backups are unencrypted. Device testing required.
+Run `python -m unittest discover -s tests -v` for the server. With Node.js, Playwright and Chromium available, start the static preview and run `node tests/map-backup.cjs`. Optionally set `CHROME_BIN` to a Chromium executable. The browser test uses a fresh context, simulated GPS, stubbed routing, and mocked Google sign-in and Drive responses. It verifies encryption and restore without using real accounts.
 
-## Phase 3
-Locality filters and editable locality labels; nearest-neighbour plus bounded 2-opt route planning with straight-line distance (not road navigation); dashed map route; per-article status and note history; history restoration; CSV spreadsheet formula mitigation. Historical events before upgrade cannot be recovered except the latest stored status. Route estimates need GPS verification. No external routing API is used.
+## Rollout limits
 
-## Phase 4
-Responsive desktop sidebar, mobile six-tab navigation, overview dashboard, quick call/navigation/details, local recipient directory with new-article prefill, persistent dark mode. Dashboard shows all stored records, not daily historical totals. Browser/device and accessibility testing remain necessary.
-
-## Phase 5
-Authenticated server backup retrieval, bounded sync batches (five records per manual/online attempt), server validation, no-store API headers, AES-256-GCM encrypted export and restore using PBKDF2-SHA256 (600,000 iterations), local storage transaction completion checks, and API regression tests. Plain JSON export remains available; browser IndexedDB and server SQLite remain unencrypted. Single-user token authentication is not a complete login/session system. Server restore merges only missing IDs; server deletion and concurrent-device conflict resolution remain unimplemented. Run tests with `pip install httpx` and `python -m unittest discover -s tests -v`. CI configured; results must be verified.
-
-## Live map preview
-
-Open **Map**, choose a delivery from the dropdown or select its pin, then tap **Show my location**. The blue dot and accuracy circle show the browser's current fix. The distance is straight-line (meters or kilometers), and an approximate delivery pin is labelled as such. CSV imports and manual article entry accept latitude and longitude as a pair. Deliveries without a pin show a clear message.
-
-Live location starts only on request, stays in memory, and stops when you leave the Map tab or switch away from the page. Distance is calculated locally. The map shell and Leaflet are cached for offline use after first load. OpenStreetMap tiles still require internet and the requested tiles can reveal the area in view to the tile provider.
-
-GitHub Pages serves the public PWA preview; leave the sync URL empty there and use synthetic records only. Hosting real delivery records still requires persistent storage, proper authentication, conflict handling, proof-data protection, and a privacy review.
+This is a preview for synthetic data. Before handling real postal records, complete authorization and privacy review, protect stored records and proofs, add appropriate access controls and conflict handling, review map and OCR dependencies, and test on field devices. Local IndexedDB and the optional server SQLite database remain unencrypted. Never commit tokens, databases or actual delivery records.

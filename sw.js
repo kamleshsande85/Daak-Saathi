@@ -1,19 +1,20 @@
 const scope = self.registration.scope;
 const cachePrefix = 'daak-shell:' + scope + ':';
-const cacheName = cachePrefix + 'v9';
+const cacheName = cachePrefix + 'v10';
 const shell = [
-  './index.html', './manifest.json', './icon-192.png', './icon-512.png',
+  './index.html', './delivery-map.js', './backup.js', './app-ui.js', './ui.css', './manifest.json', './icon-192.png', './icon-512.png',
   './vendor/leaflet/leaflet.css', './vendor/leaflet/leaflet.js'
 ].map(path => new URL(path, scope).href);
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell.map(url => new Request(url, {cache: 'reload'})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(
+  // Hand open tabs to the new worker before retiring their previous offline shell.
+  event.waitUntil(self.clients.claim().then(() => caches.keys()).then(keys => Promise.all(
     keys.filter(key => key.startsWith(cachePrefix) && key !== cacheName).map(key => caches.delete(key))
-  )).then(() => self.clients.claim()));
+  )));
 });
 
 self.addEventListener('fetch', event => {
