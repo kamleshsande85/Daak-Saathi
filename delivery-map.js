@@ -221,6 +221,116 @@ function renderRoad(target,focus){
   if(focus)map.fitBounds([...points,[mapPosition.lat,mapPosition.lng],[target.lat,target.lng]],{padding:[36,36],maxZoom:17,animate:false});
 }
 
+// Reserve planned stop numbers first. Give the other pins unique display numbers
+// without writing a route order back to the delivery records.
+function mapNumbers(mapped){
+  const numbers=new Map(),used=new Set();
+  const route=new Set(S.route?.ids||[]);
+  const reserve=record=>{
+    const order=Number(record.o);
+    if(Number.isSafeInteger(order)&&order>0&&order<=99999&&!used.has(order)){
+      numbers.set(record.id,order);
+      used.add(order);
+    }
+  };
+  for(const record of mapped)if(route.has(record.id)&&record.st==='pending')reserve(record);
+  for(const record of mapped)if(!numbers.has(record.id))reserve(record);
+  let next=1;
+  for(const record of mapped){
+    if(numbers.has(record.id))continue;
+    while(used.has(next))next++;
+    numbers.set(record.id,next++);
+  }
+  return numbers;
+}
+
+function showSelectedPin(target){
+  const number=mapLayers?.numbers.get(target?.id);
+  const status=$('#selectedPin');
+  status.hidden=!number||S.showMapNames===false;
+  if(status.hidden){status.replaceChildren();return}
+  if(status.dataset.pinId===target.id&&status.childElementCount)return;
+  const badge=document.createElement('b'),name=document.createElement('span');
+  badge.textContent=number;
+  name.textContent=target.name||target.id;
+  name.dir='auto';
+  status.replaceChildren(badge,name);
+  status.dataset.pinId=target.id;
+}
+
+function queuePinLabels(){
+  if(!map||!mapLayers||mapLayers.frame)return;
+  const layers=mapLayers;
+  layers.frame=requestAnimationFrame(()=>{
+    layers.frame=0;
+    if(mapLayers===layers&&map)layoutPinLabels();
+  });
+}
+
+function layoutPinLabels(){
+  const {markers}=mapLayers;
+  if(S.showMapNames===false){
+    for(const marker of markers.values())marker.getElement().querySelector('.pinName').style.visibility='hidden';
+    return;
+  }
+  const size=map.getSize();
+  const frame=map.getContainer().getBoundingClientRect();
+  const reserved=[];
+  const controls=['#fitStops','#map .leaflet-control-zoom','#map .leaflet-control-attribution'];
+  for(const selector of controls){
+    const rect=$(selector)?.getBoundingClientRect();
+    if(rect)reserved.push([rect.left-frame.left,rect.top-frame.top,rect.right-frame.left,rect.bottom-frame.top]);
+  }
+  const intersects=([l,t,r,b],rects)=>rects.some(([x,y,u,v])=>l<u+3&&r>x-3&&t<v+3&&b>y-3);
+  const visible=[],pins=[],hidden=[];
+  if(mapPosition){
+    const {x,y}=map.latLngToContainerPoint(mapPosition);
+    pins.push([x-11,y-11,x+11,y+11]);
+  }
+  // Read dimensions together, then write the results once per layout.
+  for(const [id,marker] of markers){
+    const pin=marker.getElement(),label=pin.querySelector('.pinName');
+    const {x,y}=map.latLngToContainerPoint(marker.getLatLng());
+    const radius=pin.offsetWidth/2+2;
+    const box=[x-radius,y-radius,x+radius,y+radius];
+    if(x>=-radius&&y>=-radius&&x<=size.x+radius&&y<=size.y+radius)pins.push(box);
+    if(x<0||y<0||x>size.x||y>size.y){
+      hidden.push(label);
+      continue;
+    }
+    visible.push({id,label,x,y,box,radius,w:label.offsetWidth,h:label.offsetHeight,
+      priority:Number(pin.style.zIndex)});
+  }
+  // At overview zoom, only the top pin in a stack gets a label. Keep all
+  // underlying markers and the numbered selector available for shared addresses.
+  const above=reserved.slice();
+  // For identical z-indices Leaflet paints the last marker on top.
+  visible.reverse().sort((a,b)=>b.priority-a.priority);
+  for(const label of hidden)label.style.visibility='hidden';
+  for(const {id,label,x,y,box,radius,w,h} of visible){
+    let position=null;
+    if(!intersects([x-3,y-3,x+3,y+3],above)){
+      const centered=Math.max(4-x,Math.min(-w/2,size.x-4-x-w));
+      const sides=[];
+      for(const gap of id===mapTargetId?[radius+4,radius+14]:[radius+4]){
+        sides.push([gap,-h/2],[-gap-w,-h/2]);
+        for(const dx of [centered,-14,14-w])sides.push([dx,-gap-h],[dx,gap]);
+      }
+      for(const [dx,dy] of sides){
+        const rect=[x+dx,y+dy,x+dx+w,y+dy+h];
+        if(rect[0]<4||rect[1]<4||rect[2]>size.x-4||rect[3]>size.y-4)continue;
+        if(intersects(rect,reserved)||intersects(rect,pins))continue;
+        position=[dx,dy];
+        reserved.push(rect);
+        break;
+      }
+    }
+    above.push(box);
+    label.style.visibility=position?'visible':'hidden';
+    if(position)label.style.transform=`translate(${position[0]}px,${position[1]}px)`;
+  }
+}
+
 function updateMapLocation(focus=false){
   const button=$('#mapLocate');
   if(!button)return;
@@ -272,12 +382,15 @@ function updateMapLocation(focus=false){
   updateNearby();
   renderRoad(target,focus);
   if(!map||!mapLayers)return;
+  showSelectedPin(target);
   const {live,markers}=mapLayers;
   for(const [id,marker] of markers){
     const selected=id===mapTargetId;
     marker.getElement()?.classList.toggle('is-target',selected);
-    marker.setZIndexOffset(selected?1000:0);
+    const offset=selected?100000:marker.getElement()?.classList.contains('is-pending')?1000:0;
+    if(marker.options.zIndexOffset!==offset)marker.setZIndexOffset(offset);
   }
+  queuePinLabels();
   live.clearLayers();
   if(userPoint){
     if(hasAccuracy)L.circle(userPoint,{radius:accuracy,color:'#2563eb',weight:1,fillOpacity:.12,interactive:false}).addTo(live);
@@ -294,6 +407,7 @@ function mapv(v){
   if(map)map.remove();
   map=null;mapLayers=null;
   const mapped=S.d.filter(validPoint);
+  const numbers=mapNumbers(mapped);
   if(!S.d.some(record=>record.id===mapTargetId)){
     mapTargetId=(mapped.find(record=>record.st==='pending')||mapped[0]||S.d[0])?.id??null;
     targetChosen=false;
@@ -324,6 +438,10 @@ function mapv(v){
     </section>
     <section class="mapVisual">
       <div class="mapFrame"><div id="map"></div><button class="fitAll" id="fitStops">${mt('overview')}</button></div>
+      <div class="mapNameBar">
+        <div id="selectedPin" hidden></div>
+        <label class="optionLine"><input type="checkbox" id="showMapNames">${bi('Show names','नाम दिखाएँ')}</label>
+      </div>
       <button class="jumpRoute bl" id="jumpRoute">${mt('target')} · ${mt('road')} ↓</button>
       <div class="mapKey"><span>${mt('pinKey')}</span><span>${t('pend')}</span><span>${t('done')}</span><span>${mt('issues')}</span></div>
       <div class="mapFoot">${mt('tiles')} <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noopener noreferrer">${mt('routing')}</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">${mt('fix')}</a></div>
@@ -343,7 +461,18 @@ function mapv(v){
   </div>`;
   setupNearby();
   const select=$('#mapTarget');
-  for(const record of S.d)select.add(new Option((record.name||record.addr)+' · '+record.id,record.id));
+  for(const record of S.d){
+    const prefix=numbers.has(record.id)?numbers.get(record.id)+' · ':'';
+    select.add(new Option(prefix+(record.name||record.addr)+' · '+record.id,record.id));
+  }
+  const showNames=$('#showMapNames');
+  showNames.checked=S.showMapNames!==false;
+  showNames.onchange=()=>{
+    S.showMapNames=showNames.checked;
+    showSelectedPin(S.d.find(record=>record.id===mapTargetId));
+    queuePinLabels();
+    save();
+  };
   select.onchange=()=>selectMapTarget(select.value||null);
   $('#mapLocate').onclick=toggleMapLocation;
   $('#mapTargetDetails').onclick=()=>{if(mapTargetId)openSheet(mapTargetId)};
@@ -371,6 +500,7 @@ function mapv(v){
   if(typeof L==='undefined'){
     $('#map').textContent=mt('noMap');
     $('#fitStops').hidden=true;
+    $('.mapNameBar').hidden=true;
     updateMapLocation();
     return;
   }
@@ -381,16 +511,25 @@ function mapv(v){
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
   map.on('click',event=>{if(picking)setManualStart(event.latlng.wrap())});
   const markers=new Map();
-  mapLayers={markers,roads:L.layerGroup().addTo(map),live:L.layerGroup().addTo(map)};
+  map.on('zoomend moveend resize',queuePinLabels);
+  mapLayers={markers,numbers,roads:L.layerGroup().addTo(map),live:L.layerGroup().addTo(map)};
   const colors={pending:'#b45309',delivered:'#15803d'};
   for(const record of mapped){
-    const title=record.name||record.addr||record.id;
-    const order=Number(record.o);
-    const icon=L.divIcon({className:'mapPin',html:Number.isInteger(order)&&order>0&&order<999?String(order):'',iconSize:[28,28]});
+    const title=record.name||record.id;
+    const number=String(numbers.get(record.id));
+    const diameter=number.length>3?44:number.length===3?34:30;
+    const icon=L.divIcon({className:'mapPin',html:number,iconSize:[diameter,diameter]});
     const marker=L.marker([record.lat,record.lng],{icon,title,alt:title}).addTo(map);
     const pin=marker.getElement();
     pin.style.backgroundColor=colors[record.st]||'#b91c1c';
-    pin.setAttribute('aria-label',title+' · '+t(record.st));
+    pin.classList.toggle('is-pending',record.st==='pending');
+    pin.setAttribute('aria-label',number+' · '+title+' · '+record.id+' · '+t(record.st));
+    const label=document.createElement('span');
+    label.className='pinName';
+    label.dir='auto';
+    label.setAttribute('aria-hidden','true');
+    label.textContent=title;
+    pin.append(label);
     L.DomEvent.on(pin,'mousedown',L.DomEvent.stopPropagation);
     marker.on('click',()=>picking?setManualStart(record):selectMapTarget(record.id));
     markers.set(record.id,marker);

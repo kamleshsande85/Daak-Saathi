@@ -10,6 +10,8 @@
 4. Choose car, bicycle or walking and tap **Road route & ETA**. Confirm to send the two coordinates to the [FOSSGIS OSRM service](https://routing.openstreetmap.de/about.html), which logs requests. No article ID, name or address is included in the route request. The blue road line, distance, duration and arrival time are estimates without live traffic. The warning shows when a route endpoint is more than 30 m from a pin. Short first and last segments can be missing. Check the real entrance before relying on a route.
 5. **Plan from here** orders all pending stops using straight-line distances, with unpinned records last. It uses nearest-neighbour and bounded 2-opt refinement. A multi-stop plan is a separate estimate from the selected leg's online road route. **Google Maps** opens external directions. Manual start coordinates are included in that link when selected.
 
+Each mapped stop has a number and a recipient name. Until you plan a route, numbers identify the pins. After planning, numbered stops follow the delivery order. Tap a name or number to select it and read the full name below the map. Zoom in for more labels in dense areas, or use the numbered delivery selector for shared addresses. **Show names** (नाम दिखाएँ) switches the labels on or off and remembers the choice on this device.
+
 The app requests no automatic road refresh. It discards results after a target or travel mode change, after a 50 m move or after five minutes. The public router is for light demo use only. Use a dedicated provider and review its privacy terms before scaling. © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) · [Fix the map](https://www.openstreetmap.org/fixthemap).
 
 GPS starts on request and stops on leaving the map or hiding the page. The manual start stays in memory until cleared, leaving the map or leaving the page. The route order and total estimate can be saved, while the live and manual start coordinates stay out of saved records. **Pin here** in article details is a separate action that saves the current location as a delivery address.
@@ -64,7 +66,7 @@ Open http://127.0.0.1:8000. To test the separate server sync feature, use **Sett
 
 ## Verification
 
-Run `python -m unittest discover -s tests -v` for the server. With Node.js, Playwright and Chromium available, start the static preview and run `node tests/map-backup.cjs` and `node tests/field-tools.cjs`. Optionally set `CHROME_BIN` to a Chromium executable. The browser test uses a fresh context, simulated GPS, stubbed routing, and mocked Google sign-in and Drive responses. It verifies encryption and restore without using real accounts.
+Run `python -m unittest discover -s tests -v` for the server. With Node.js, Playwright and Chromium available, start the static preview and run `node tests/map-backup.cjs`, `node tests/field-tools.cjs` and `node tests/map-labels.cjs`. Optionally set `CHROME_BIN` to a Chromium executable. The browser test uses a fresh context, simulated GPS, stubbed routing, and mocked Google sign-in and Drive responses. It verifies encryption and restore without using real accounts.
 
 ## Rollout limits
 

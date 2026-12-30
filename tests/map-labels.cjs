@@ -1,0 +1,115 @@
+// Run with node tests/map-labels.cjs against a static preview.
+// Isolated contexts, bundled synthetic records, no tile or routing requests.
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const base=process.env.DAAK_TEST_URL||'http://127.0.0.1:8765/';
+
+async function checkLabels(p,expected,planned=false){
+  await p.waitForFunction(()=>mapLayers&&mapLayers.frame===0);
+  const pins=await p.evaluate(()=>{
+    const rect=node=>node.getBoundingClientRect().toJSON();
+    const labels=[],boxes=[],conflicts=[];
+    const view=rect(document.querySelector('#map'));
+    const stops=S.d.filter(validPoint);
+    const pairs=stops.map(record=>{
+      const pin=mapLayers.markers.get(record.id).getElement();
+      const label=pin.querySelector('.pinName');
+      const option=Array.from(document.querySelector('#mapTarget').options).find(o=>o.value===record.id);
+      const n=Number(pin.firstChild.textContent);
+      boxes.push(rect(pin));
+      if(getComputedStyle(label).visibility==='visible')labels.push(rect(label));
+      return {n,order:record.o,correct:label.textContent===record.name&&
+        option.text===n+' · '+record.name+' · '+record.id&&pin.getAttribute('aria-label').startsWith(option.text)};
+    });
+    for(const selector of ['#fitStops','.leaflet-control-zoom','.leaflet-control-attribution']){
+      boxes.push(rect(document.querySelector(selector)));
+    }
+    for(const a of labels){
+      if(a.left<view.left||a.right>view.right||a.top<view.top||a.bottom>view.bottom)conflicts.push('clipped');
+      if(boxes.some(b=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top))conflicts.push('overlap');
+      boxes.push(a);
+    }
+    return {pairs,conflicts,count:labels.length};
+  });
+  assert.deepEqual(pins.conflicts,[]);
+  assert.equal(pins.pairs.length,expected);
+  assert.equal(new Set(pins.pairs.map(x=>x.n)).size,expected);
+  assert.ok(pins.pairs.every(x=>x.correct&&Number.isInteger(x.n)&&x.n>0));
+  if(planned)assert.ok(pins.pairs.every(x=>x.n===x.order));
+  else assert.ok(pins.pairs.every(x=>!x.order));
+  return pins.count;
+}
+
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME_BIN});
+  try{
+    for(const width of [390,320,1360]){
+      const mobile=width<800;
+      const c=await browser.newContext({viewport:{width,height:850},isMobile:mobile,hasTouch:mobile});
+      await c.route('https://tile.openstreetmap.org/**',route=>route.abort());
+      const p=await c.newPage();
+      p.setDefaultTimeout(5500);
+      const errors=[];
+      p.on('pageerror',e=>errors.push(e.message));
+      const tab=t=>p.click('[data-t="'+t+'"]');
+      await p.goto(base);
+      await tab('set');
+      if(width!==390)await p.getByRole('button',{name:'English',exact:true}).click();
+      if(width===320)await p.click('#themeBtn');
+      await tab('map');
+      assert.ok(await p.isChecked('#showMapNames'));
+      assert.ok(await checkLabels(p,4)>=2);
+      await tab('set');await p.click('#testField');
+      await p.waitForSelector('[data-id="DS-FIELD-01"]');
+      await tab('map');
+      assert.ok(await checkLabels(p,22)>0);
+      await p.click('#mapManual');
+      await p.fill('#startLat','22.012');await p.fill('#startLng','82.580');
+      await p.click('#startForm button');
+      assert.ok(await checkLabels(p,22)>=4);
+      const second=p.locator('.pinName',{hasText:'Test Recipient 02'});
+      if(mobile)await second.tap();else await second.click();
+      assert.equal(await p.inputValue('#mapTarget'),'DS-FIELD-02');
+      assert.equal(await p.textContent('#selectedPin span'),'Test Recipient 02');
+      assert.equal(await p.textContent('#selectedPin b'),'6');
+      await p.click('#mapPlan');
+      await p.waitForFunction(()=>S.route?.ids?.length>0&&mapLayers.numbers.get('DS-FIELD-01')===1);
+      assert.ok(await checkLabels(p,22,true)>0);
+      await p.selectOption('#mapTarget','DS-FIELD-01');
+      assert.equal(await p.textContent('#selectedPin b'),'1');
+      await p.click('.leaflet-control-zoom-in');
+      assert.ok(await checkLabels(p,22,true)>0);
+      await p.click('#fitStops');
+      assert.ok(await checkLabels(p,22,true)>0);
+      await p.uncheck('#showMapNames');
+      await p.waitForFunction(()=>mapLayers.frame===0);
+      assert.equal(await p.locator('.pinName:visible').count(),0);
+      assert.equal(await p.locator('.mapPin').count(),22);
+      assert.ok(await p.isHidden('#selectedPin'));
+      await p.evaluate(async()=>{await navigator.serviceWorker.ready});
+      await p.waitForFunction(()=>navigator.serviceWorker.controller);
+      await c.setOffline(true);
+      await p.reload({waitUntil:'domcontentloaded'});
+      await tab('map');
+      assert.equal(await p.isChecked('#showMapNames'),false);
+      await p.check('#showMapNames');
+      assert.ok(await checkLabels(p,22,true)>0);
+      const longName='किरण कुमार शर्मा <img src=x> Demo recipient with a long name';
+      await p.evaluate(name=>{
+        S.d.find(x=>x.id==='DS-FIELD-01').name=name;
+        render();
+      },longName);
+      await p.selectOption('#mapTarget','DS-FIELD-01');
+      await p.waitForSelector('.mapPin.is-target .pinName:visible');
+      assert.equal(await p.textContent('#selectedPin span'),longName);
+      assert.equal(await p.textContent('.mapPin.is-target .pinName'),longName);
+      assert.equal(await p.locator('.pinName img,#selectedPin img').count(),0);
+      assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await p.selectOption('#mapTarget','DS-FIELD-20');
+      assert.ok(await p.isHidden('#selectedPin'));
+      assert.deepEqual(errors,[]);
+      console.log('PASS · '+width+'px · numbers, names, tap, route order, label placement, toggle, offline reload and long names');
+      await c.close();
+    }
+  }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
