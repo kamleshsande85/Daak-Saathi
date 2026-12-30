@@ -4,7 +4,7 @@
 <meta name="theme-color" content="#b91c1c"><link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <title>डाक साथी</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="./vendor/leaflet/leaflet.css">
 <style>
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 :root{--r:#b91c1c;--g:#15803d;--a:#b45309;--b:#1d4ed8;--bg:#f1f5f9}
@@ -31,7 +31,12 @@ input,select{font:inherit;width:100%;min-height:46px;border:2px solid #cbd5e1;bo
 #sheet>div{background:#fff;width:100%;max-width:480px;max-height:92dvh;overflow:auto;border-radius:20px 20px 0 0;padding:16px}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 canvas#sig{width:100%;height:120px;border:2px dashed #94a3b8;border-radius:12px;touch-action:none;background:#fff}
-#map{height:60dvh;border-radius:12px}
+#map{height:54dvh;min-height:230px;border-radius:12px;isolation:isolate}
+.mapPanel{display:grid;gap:8px;margin:0 0 10px;padding:12px}
+.mapPanel .row{margin:0}.mapPanel p{color:var(--muted);font-size:13px}
+#mapDistance{font-size:16px;font-weight:700;color:var(--ink)}
+.mapPin{padding:0;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;color:#fff;font-weight:700}
+.mapPin.is-target{outline:2px solid #7c3aed;outline-offset:2px}
 #toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 16px;border-radius:99px;display:none;z-index:99;font-size:14px}
 h2{font-size:15px;margin:12px 0 6px}img.pf{max-width:100%;border-radius:10px;margin-top:6px}
 @media(min-width:800px){body{padding:16px;gap:8px}header{border-radius:16px;padding:20px}.stats{border-radius:14px;gap:12px}.stats div{padding:16px}.stats b{font-size:32px}.tabs{border-radius:14px;order:-1}.card{padding:18px}#sheet{align-items:center}#sheet>div{max-width:680px;border-radius:20px}main{padding:16px}}button:focus-visible,input:focus-visible{outline:3px solid #2563eb;outline-offset:2px}.row{flex-wrap:wrap}.row>*{min-width:0}#articleForm{display:grid;gap:12px}#articleForm label{display:grid;gap:5px;font-weight:600;font-size:14px}@media print{header,.tabs,.stats,.bar,button,input,#sheet,#toast{display:none!important}body,main{height:auto;overflow:visible;max-width:none}.card{break-inside:avoid;box-shadow:none;border:1px solid #ccc}}
@@ -55,7 +60,7 @@ input,select,textarea{background:var(--surface);color:var(--ink);border-color:va
 <nav class="tabs"><button data-t="home"></button><button data-t="list"></button><button data-t="map"></button><button data-t="rep"></button><button data-t="contacts"></button><button data-t="set"></button></nav>
 <div id="sheet" onclick="if(event.target==this)closeSheet()"><div id="sc"></div></div><div id="toast"></div>
 <input type="file" id="csvIn" accept=".csv,text/csv" hidden>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="./vendor/leaflet/leaflet.js"></script>
 <script>
 const $=s=>document.querySelector(s),T={
 hi:{home:'🏠 होम',contacts:'👥 पते',list:'📋 सूची',map:'🗺️ नक्शा',rep:'📊 रिपोर्ट',set:'⚙️ सेटिंग',done:'पहुँचा',pend:'बाकी',near:'🧭 पास वाला पहले',search:'नाम / पता खोजें',all:'सभी',delivered:'पहुँचा दिया',pending:'बाकी',na:'घर पर नहीं',wa:'गलत पता',ret:'वापस',sig:'हस्ताक्षर',clr:'मिटाएं',photo:'📸 फोटो',call:'📞 कॉल',nav:'🧭 रास्ता',save:'सेव',close:'बंद',sync:'🔄 सिंक',empty:'कोई डाक नहीं। सेटिंग में CSV डालें या डेमो लोड करें।',off:'ऑफलाइन',on:'ऑनलाइन',issue:'समस्या',scan:'📷 पर्ची स्कैन',refused:'इनकार',rcv:'पाने वाले का नाम',rph:'उसका मोबाइल',hint:'ARTICLE | नाम | पता/मोहल्ला | फ़ोन | ऑफिस | प्रोडक्ट | तारीख',rot:'घुमाएं',readb:'पढ़ें',ocrnote:'पर्ची की साफ़ फोटो लें (छपी हुई पर्ची बेहतर)। हर डाक की एक लाइन बनेगी — ज़रूरत हो तो ठीक कर लें। पहली बार इंटरनेट चाहिए।',geo:'📍 लोकेशन खोजें',add:'जोड़ें',pin:'📍 यहीं पिन करें',read:'पढ़ रहा है',approx:'≈ अनुमानित लोकेशन',nogeo:'लोकेशन नहीं'},
@@ -66,12 +71,25 @@ const db=new Promise((r,reject)=>{const o=indexedDB.open('daak',1);o.onupgradene
 const idb=async(m,k,v)=>{const d=await db;return new Promise((r,reject)=>{const tx=d.transaction('kv',m=='get'?'readonly':'readwrite'),s=tx.objectStore('kv'),x=m=='get'?s.get(k):s.put(v,k);tx.oncomplete=()=>r(x.result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||Error('Storage aborted'))})};
 const save=()=>idb('put','s',S),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const e=$('#toast');e.textContent=m;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2500)}
-function demo(){const p=[['Ramesh Sharma','12 Barakhamba Rd, Connaught Place','9876500001',28.6304,77.2177],['Sunita Devi','45 Janpath','9876500002',28.6258,77.2185],['Mohd. Iqbal','7 Kasturba Gandhi Marg','9876500003',28.6289,77.2255],['Anil Verma','88 Tolstoy Marg','9876500004',28.6270,77.2208],['Geeta Singh','3 Hailey Rd','9876500005',28.6280,77.2240]];
-S.d=p.map((x,i)=>({id:'D'+(i+1),name:x[0],addr:x[1],phone:x[2],lat:x[3],lng:x[4],type:i%2?'Parcel':'Letter',st:'pending',sy:1}))}
+const sampleDeliveries = [
+  ['DEMO-DAAK-A1','Demo Recipient 01','Demo House 1, Test Colony A, Janjgir','Speed Post',22.0060,82.5690],
+  ['DEMO-DAAK-A2','Demo Recipient 02','Demo House 2, Test Colony A, Janjgir','Parcel',22.0080,82.5710],
+  ['DEMO-DAAK-B1','Demo Recipient 03','Demo House 3, Test Colony B, Naila','Registered Post',22.0150,82.5660],
+  ['DEMO-DAAK-C1','Demo Recipient 04','Demo House 4, Test Colony C, Champa','Letter',22.0280,82.6460],
+  ['DEMO-DAAK-C2','Demo Recipient 05','Demo House 5, Test Colony C, Champa','Parcel',null,null]
+];
+function demo(){
+  S.d=sampleDeliveries.map(([id,name,addr,type,lat,lng])=>({id,name,addr,type,lat,lng,phone:'',st:'pending',sy:1,added:localDay()}));
+}
+function parseCoordinate(value){
+  if (value == null || String(value).trim() === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
 function csv(txt){const rows=[];let r=[''],qt=0;for(const c of txt.replace(/\r/g,'')){if(c=='"')qt=!qt;else if(c==','&&!qt)r.push('');else if(c=='\n'&&!qt){rows.push(r);r=['']}else r[r.length-1]+=c}rows.push(r);
 const h=rows.shift().map(x=>x.trim().toLowerCase());const g=(r,k)=>(r[h.indexOf(k)]||'').trim();
-return rows.filter(r=>r.join('').trim()).map((r,i)=>({id:(g(r,'tracking_id')||g(r,'trackingid'))||'I'+Date.now()%1e6+i,name:g(r,'name')||g(r,'recipientname'),addr:g(r,'address'),phone:g(r,'phone'),type:g(r,'type')||g(r,'articletype')||'Letter',bo:g(r,'booking_office'),pt:g(r,'product'),bd:g(r,'booking_date'),lat:parseFloat(g(r,'lat'))||null,lng:parseFloat(g(r,'lng'))||null,st:'pending',sy:1}))}
-const hav=(a,b)=>{const R=6371,d=Math.PI/180,x=(b.lat-a.lat)*d,y=(b.lng-a.lng)*d,z=Math.sin(x/2)**2+Math.cos(a.lat*d)*Math.cos(b.lat*d)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(z))};
+return rows.filter(r=>r.join('').trim()).map((r,i)=>({id:(g(r,'tracking_id')||g(r,'trackingid'))||'I'+Date.now()%1e6+i,name:g(r,'name')||g(r,'recipientname'),addr:g(r,'address'),phone:g(r,'phone'),type:g(r,'type')||g(r,'articletype')||'Letter',bo:g(r,'booking_office'),pt:g(r,'product'),bd:g(r,'booking_date'),lat:parseCoordinate(g(r,'lat')),lng:parseCoordinate(g(r,'lng')),st:'pending',sy:1}))}
+const hav=(a,b)=>{const R=6371,d=Math.PI/180,x=(b.lat-a.lat)*d,y=(b.lng-a.lng)*d,z=Math.sin(x/2)**2+Math.cos(a.lat*d)*Math.cos(b.lat*d)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(Math.min(1,z)))};
 function nearest(){routePlan()}
 let syncing=false;
 
@@ -113,9 +131,9 @@ function safeCsv(v){let s=String(v??'');if(/^[\s]*[=+@-]/.test(s)||/^[\t\r\n]/.t
 
 
 function addArticle(){
-$('#sc').innerHTML='<h2>New article / नई डाक</h2><form id="articleForm"><label>Tracking ID<input id="aid" required maxlength="80" pattern="[A-Za-z0-9-]+"></label><button type="button" class="bl" onclick="scanBarcode()">Scan barcode image</button><input type="file" id="barcodeFile" accept="image/*" capture="environment" hidden><label>Name / नाम<input id="aname" required maxlength="150"></label><label>Address / पता<input id="aaddr" required maxlength="500"></label><label>Phone<input id="aphone" type="tel" maxlength="20"></label><label>Type<select id="atype"><option>Speed Post</option><option>Registered Post</option><option>Parcel</option><option>Letter</option></select></label><button class="gr" type="submit">Save / सेव</button><button class="gy" type="button" onclick="closeSheet()">Cancel</button></form>';
+$('#sc').innerHTML='<h2>New article / नई डाक</h2><form id="articleForm"><label>Tracking ID<input id="aid" required maxlength="80" pattern="[A-Za-z0-9-]+"></label><button type="button" class="bl" onclick="scanBarcode()">Scan barcode image</button><input type="file" id="barcodeFile" accept="image/*" capture="environment" hidden><label>Name / नाम<input id="aname" required maxlength="150"></label><label>Address / पता<input id="aaddr" required maxlength="500"></label><label>Phone<input id="aphone" type="tel" maxlength="20"></label><div class="g2"><label>Latitude (optional)<input id="alat" type="number" min="-90" max="90" step="any"></label><label>Longitude (optional)<input id="alng" type="number" min="-180" max="180" step="any"></label></div><label>Type<select id="atype"><option>Speed Post</option><option>Registered Post</option><option>Parcel</option><option>Letter</option></select></label><button class="gr" type="submit">Save / सेव</button><button class="gy" type="button" onclick="closeSheet()">Cancel</button></form>';
 $('#sheet').style.display='flex';
-$('#articleForm').onsubmit=async e=>{e.preventDefault();const id=$('#aid').value.trim().toUpperCase(),name=$('#aname').value.trim(),addr=$('#aaddr').value.trim();if(!name||!addr||S.d.some(x=>x.id.toUpperCase()===id))return toast('Missing details or duplicate ID');const x={id,name,addr,phone:$('#aphone').value.trim(),type:$('#atype').value,st:'pending',added:localDay()};dirty(x);S.d.push(x);await save();closeSheet();render()};
+$('#articleForm').onsubmit=async e=>{e.preventDefault();const id=$('#aid').value.trim().toUpperCase(),name=$('#aname').value.trim(),addr=$('#aaddr').value.trim();if(!name||!addr||S.d.some(x=>x.id.toUpperCase()===id))return toast('Missing details or duplicate ID');const lat=parseCoordinate($('#alat').value),lng=parseCoordinate($('#alng').value);if((lat!==null||lng!==null)&&!validPoint({lat,lng}))return toast('Enter both valid coordinates');const x={id,name,addr,lat,lng,phone:$('#aphone').value.trim(),type:$('#atype').value,st:'pending',added:localDay()};dirty(x);S.d.push(x);await save();closeSheet();render()};
 }
 function scanBarcode(){if(!('BarcodeDetector' in window)){toast('Barcode detection unsupported; enter ID manually');return}const f=$('#barcodeFile');f.onchange=async()=>{let bitmap;try{if(!f.files[0])return;bitmap=await createImageBitmap(f.files[0]);const hits=await new BarcodeDetector().detect(bitmap);const hit=hits.find(x=>/^[A-Za-z0-9-]{1,80}$/.test(x.rawValue));if(!hit)throw Error();if($('#aid'))$('#aid').value=hit.rawValue.toUpperCase();toast('Check scanned ID')}catch(e){toast('No readable barcode; enter ID manually')}finally{if(bitmap)bitmap.close();f.value=''}};f.click()}
 function localDay(ts){const d=ts?new Date(ts):new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
@@ -134,15 +152,15 @@ function head(){const d=S.d,D=d.filter(x=>x.st=='delivered').length,P=d.filter(x
 $('#sT').textContent=d.length;$('#sD').textContent=D;$('#sP').textContent=P;$('#sQ').textContent=d.filter(x=>!x.sy).length;
 $('#l1').textContent=t('done');$('#l2').textContent=t('pend');$('#pb').style.width=(d.length?D/d.length*100:0)+'%';$('#syncBtn').textContent=t('sync');
 $('#net').textContent=(navigator.onLine?'🟢 '+t('on'):'🔴 '+t('off'));document.querySelectorAll('.tabs button').forEach(b=>{b.textContent=t(b.dataset.t);b.className=b.dataset.t==tab?'on':''})}
-function render(){if(map&&tab!=='map'){map.remove();map=null}head();const v=$('#v');if(tab=='home')dashboard(v);else if(tab=='contacts')addressBook(v);else if(tab=='list'){list(v);routeSummary(v);areaControl(v)}else if(tab=='map')mapv(v);else if(tab=='rep'){rep(v);reportFilter(v)}else set(v)}
+function render(){if(tab!=='map'&&(map||mapTracking)){stopMapLocation();if(map)map.remove();map=null}head();const v=$('#v');if(tab=='home')dashboard(v);else if(tab=='contacts')addressBook(v);else if(tab=='list'){list(v);routeSummary(v);areaControl(v)}else if(tab=='map')mapv(v);else if(tab=='rep'){rep(v);reportFilter(v)}else set(v)}
 function list(v){const f=['all','pending','delivered','issue'],mg=S.d.filter(x=>!x.lat&&x.addr).length;let L=S.d.filter(x=>(flt=='all'||(flt=='issue'?!['pending','delivered'].includes(x.st):x.st==flt))&&(!areaFilter||locality(x)===areaFilter)&&(x.name+x.addr+x.id).toLowerCase().includes(q.toLowerCase()));
 L.sort((a,b)=>(groupArea?locality(a).localeCompare(locality(b)):0)||((a.st!='pending')-(b.st!='pending'))||((a.o||500)-(b.o||500)));
 v.innerHTML=`<div class="row"><button class="gr" onclick="addArticle()">＋ Add / जोड़ें</button><button class="ye" onclick="ocrOpen()">${t('scan')}</button>${mg?`<button class="bl" onclick="geo(1)">${t('geo')} (${mg})</button>`:''}</div><div class="row"><input id="qi" placeholder="${t('search')}" value="${esc(q)}"><button class="pri" style="flex:none" onclick="nearest()">${t('near')}</button></div><div class="row">${f.map(k=>`<button class="${flt==k?'pri':'gy'}" onclick="flt='${k}';render()" style="min-height:40px;font-size:13px;padding:0 4px">${t(k)}</button>`).join('')}</div>`+
 (L.length?L.map(x=>`<div class="card ${x.st}" data-id="${esc(x.id)}"><div class="n">${x.o&&x.o<999?x.o:'•'}</div><div><h3>${esc(x.name||x.addr)}</h3><p>${x.name?esc(x.addr):''}</p>${x.bd?`<p style="font-size:12px">📅 ${esc(x.bd)} • ${esc(x.bo||'')}</p>`:''}<span class="tag ${ST[x.st]||'rd'}">${esc(x.type)} • ${t(x.st)}${!x.sy?' ⏳':''}</span></div></div>`).join(''):`<p style="padding:20px;text-align:center;color:#64748b">${t('empty')}</p>`);
 v.querySelectorAll('[data-id]').forEach(el=>{el.onclick=()=>openSheet(el.dataset.id);const x=S.d.find(a=>a.id===el.dataset.id);if(x)quickActions(el,x)});const i=$('#qi');i.oninput=()=>{q=i.value;const p=i.selectionStart;list(v);routeSummary(v);areaControl(v);const j=$('#qi');j.focus();j.setSelectionRange(p,p)}}
-function openSheet(id){cur=S.d.find(x=>x.id==id);tmp={photo:cur.photo,sig:cur.sig};const x=cur,nv=x.lat?`https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.addr)}`;
+function openSheet(id){cur=S.d.find(x=>x.id==id);tmp={photo:cur.photo,sig:cur.sig};const x=cur,nv=validPoint(x)?`https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.addr)}`;
 $('#sc').innerHTML=`<h2 style="font-size:20px;margin:0">${esc(x.name||x.addr)}</h2><p>${x.name?esc(x.addr):''}</p><p style="color:#64748b">${esc(x.type)} • ${esc(x.id)}${x.bd?' • 📅 '+esc(x.bd):''}${x.bo?' • '+esc(x.bo):''}</p>
-<div class="g2">${x.phone?`<a href="tel:${esc(x.phone)}"><button class="bl" style="width:100%">${t('call')}</button></a>`:'<span></span>'}<a href="${nv}" target="_blank"><button class="bl" style="width:100%">${t('nav')}</button></a></div><div class="g2"><button class="gy" onclick="pinHere()">${t('pin')}</button><span id="ls" style="font-size:12px;color:#64748b;align-self:center">${x.lat?(x.ap?t('approx'):'✓ '+x.lat.toFixed(4)+', '+x.lng.toFixed(4)):t('nogeo')}</span></div>
+<div class="g2">${x.phone?`<a href="tel:${esc(x.phone)}"><button class="bl" style="width:100%">${t('call')}</button></a>`:'<span></span>'}<a href="${nv}" target="_blank"><button class="bl" style="width:100%">${t('nav')}</button></a></div><div class="g2"><button class="gy" onclick="pinHere()">${t('pin')}</button><span id="ls" style="font-size:12px;color:#64748b;align-self:center">${validPoint(x)?(x.ap?t('approx'):'✓ '+x.lat.toFixed(4)+', '+x.lng.toFixed(4)):t('nogeo')}</span></div>
 <label class="pri" style="display:block;text-align:center;padding:14px;border-radius:12px;font-weight:700">${t('photo')}<input type="file" accept="image/*" capture="environment" hidden onchange="shot(this)"></label><div id="pv">${tmp.photo?`<img class="pf" src="${tmp.photo}">`:''}</div>
 <h2>${t('sig')} <button class="gy" style="min-height:32px;font-size:12px" onclick="sigClr()">${t('clr')}</button></h2><canvas id="sig"></canvas>
 <div class="row"><input id="rc" placeholder="${t('rcv')}" value="${esc(x.rcv||'')}"><input id="rp" inputmode="tel" placeholder="${t('rph')}" value="${esc(x.rph||'')}"></div><div class="g2"><button class="gr" onclick="setSt('delivered')">✅ ${t('delivered')}</button><button class="bl" onclick="setSt('na')">🚪 ${t('na')}</button><button class="rd" onclick="setSt('wa')">📍 ${t('wa')}</button><button class="rd" onclick="setSt('refused')">🚫 ${t('refused')}</button><button class="rd" onclick="setSt('ret')">↩️ ${t('ret')}</button></div>
@@ -156,10 +174,127 @@ c.onpointerdown=e=>{d=1;drew=1;c.setPointerCapture(e.pointerId);g.beginPath();g.
 function sigClr(){const c=$('#sig');c.getContext('2d').clearRect(0,0,c.width,c.height);drew=0;tmp.sig=null}
 function setSt(s){const x=cur;x.st=s;x.ts=new Date().toISOString();(x.history||(x.history=[])).push({at:x.ts,status:s,note:$('#attemptNote')?.value.trim()||''});dirty(x);x.rcv=$('#rc').value.trim();x.rph=$('#rp').value.trim();if(s=='delivered'&&validPoint(x)&&!x.ap)(S.pl=S.pl||{})[pk(x)]=[x.lat,x.lng];if(s=='delivered'){x.photo=tmp.photo;if(drew)x.sig=$('#sig').toDataURL('image/png');else if(!tmp.sig)x.sig=null}
 save();closeSheet();render();sync()}
-function mapv(v){if(map){map.remove();map=null}v.innerHTML='<div id="map"></div>';if(typeof L=='undefined'){v.innerHTML='<p style="padding:20px">Map needs internet once to load.</p>';return}
-map=L.map('map');L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OSM'}).addTo(map);const c={pending:'#d97706',delivered:'#15803d'},pts=[];
-S.d.filter(validPoint).forEach(x=>{pts.push([x.lat,x.lng]);L.marker([x.lat,x.lng],{icon:L.divIcon({className:'',html:`<div style="background:${c[x.st]||'#b91c1c'};color:#fff;border-radius:50%;width:28px;height:28px;display:grid;place-items:center;font-weight:700;border:2px solid #fff">${x.o&&x.o<999?x.o:''}</div>`,iconSize:[28,28]})}).addTo(map).on('click',()=>openSheet(x.id))});
-if(S.route){const line=S.route.ids.map(id=>S.d.find(x=>x.id===id)).filter(x=>x&&validPoint(x)&&x.st==='pending').map(x=>[x.lat,x.lng]);if(line.length>1)L.polyline(line,{dashArray:'6 8'}).addTo(map)}pts.length?map.fitBounds(pts,{padding:[30,30]}):map.setView([28.63,77.22],12)}
+const mapCopy = {
+  en:{target:'Delivery target',details:'Delivery details',locate:'Show my location',stop:'Stop sharing location',locating:'Finding your location…',live:'Location accuracy: ±',choose:'Select a delivery to show the distance.',noTarget:'This delivery has no GPS pin. Add coordinates or pin the address first.',needLocation:'Enable your location to see the distance.',distance:'Straight-line distance',estimated:'Approximate target pin',denied:'Location blocked. Allow location in browser settings and try again.',unavailable:'Location unavailable. Check device location and try again.',timeout:'Location timed out. Try again.',unsupported:'Location needs HTTPS and browser support.',noMap:'Map unavailable. You can still check the distance below.',tiles:'Map tiles from OpenStreetMap require internet. Distance is calculated on this device.'},
+  hi:{target:'डिलीवरी का पता',details:'डिलीवरी विवरण',locate:'मेरी लोकेशन दिखाएँ',stop:'लोकेशन बंद करें',locating:'आपकी लोकेशन खोज रहे हैं…',live:'लोकेशन की सटीकता: ±',choose:'दूरी देखने के लिए डिलीवरी चुनें।',noTarget:'इस डिलीवरी का GPS पिन नहीं है। पहले पता पिन करें।',needLocation:'दूरी देखने के लिए अपनी लोकेशन चालू करें।',distance:'सीधी दूरी',estimated:'अनुमानित डिलीवरी पिन',denied:'लोकेशन की अनुमति नहीं है। ब्राउज़र सेटिंग में अनुमति दें और फिर कोशिश करें।',unavailable:'लोकेशन नहीं मिली। डिवाइस की लोकेशन सेटिंग जाँचें।',timeout:'लोकेशन मिलने में देर हुई। फिर कोशिश करें।',unsupported:'लोकेशन के लिए HTTPS और ब्राउज़र सपोर्ट चाहिए।',noMap:'नक्शा उपलब्ध नहीं है। आप दूरी नीचे देख सकते हैं।',tiles:'OpenStreetMap का नक्शा लोड करने के लिए इंटरनेट चाहिए। दूरी इसी डिवाइस पर निकाली जाती है।'}
+};
+const mt = key => mapCopy[S.lang === 'hi' ? 'hi' : 'en'][key];
+let mapTracking=null,mapPosition=null,mapTargetId=null,mapError=null,mapLayers=null;
+function stopMapLocation(){
+  const tracking=mapTracking;
+  mapTracking=null;
+  mapPosition=null;
+  mapError=null;
+  if(tracking?.id!=null)navigator.geolocation.clearWatch(tracking.id);
+}
+addEventListener('pagehide',stopMapLocation);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&mapTracking){stopMapLocation();updateMapLocation()}
+});
+addEventListener('pageshow',e=>{if(e.persisted&&tab==='map')updateMapLocation()});
+function toggleMapLocation(){
+  if(mapTracking){stopMapLocation();updateMapLocation();return}
+  if(!window.isSecureContext||!navigator.geolocation){
+    mapError='unsupported';
+    updateMapLocation();
+    return;
+  }
+  const tracking={id:null};
+  mapTracking=tracking;
+  mapError=null;
+  updateMapLocation();
+  tracking.id=navigator.geolocation.watchPosition(position=>{
+    if(mapTracking!==tracking)return;
+    const {latitude:lat,longitude:lng,accuracy}=position.coords;
+    if(!validPoint({lat,lng}))return;
+    const firstFix=!mapPosition;
+    mapPosition={lat,lng,accuracy};
+    mapError=null;
+    updateMapLocation(firstFix);
+  },error=>{
+    if(mapTracking!==tracking)return;
+    if(error.code===1)stopMapLocation();
+    else mapPosition=null;
+    mapError=({1:'denied',2:'unavailable',3:'timeout'})[error.code]||'unavailable';
+    updateMapLocation();
+  },{enableHighAccuracy:true,timeout:15000,maximumAge:10000});
+}
+function updateMapLocation(focus=false){
+  const button=$('#mapLocate');
+  if(!button)return;
+  const target=S.d.find(record=>record.id===mapTargetId);
+  const targetPoint=target&&validPoint(target)?[target.lat,target.lng]:null;
+  const userPoint=mapPosition?[mapPosition.lat,mapPosition.lng]:null;
+  const accuracy=mapPosition?.accuracy;
+  const hasAccuracy=Number.isFinite(accuracy)&&accuracy>=0;
+  button.textContent=mt(mapTracking?'stop':'locate');
+  $('#mapGpsStatus').textContent=mapError?mt(mapError):hasAccuracy?mt('live')+Math.round(accuracy)+' m':mapTracking&&!userPoint?mt('locating'):'';
+  $('#mapTargetDetails').disabled=!target;
+  const km=userPoint&&targetPoint?hav(mapPosition,target):null;
+  const distance=km===null?'':new Intl.NumberFormat(S.lang==='hi'?'hi-IN':'en-IN',{maximumFractionDigits:km<1?0:2}).format(km<1?km*1000:km)+(km<1?' m':' km');
+  $('#mapDistance').textContent=!target?mt('choose'):!targetPoint?mt('noTarget'):!userPoint?mt('needLocation'):mt('distance')+' · '+distance+(target.ap?' · '+mt('estimated'):'');
+  if(!map||!mapLayers)return;
+  const {live,markers}=mapLayers;
+  for(const [id,marker] of markers)marker.getElement()?.classList.toggle('is-target',id===mapTargetId);
+  live.clearLayers();
+  if(userPoint){
+    if(hasAccuracy)L.circle(userPoint,{radius:accuracy,color:'#2563eb',weight:1,fillOpacity:.12,interactive:false}).addTo(live);
+    L.circleMarker(userPoint,{radius:8,color:'#fff',weight:3,fillColor:'#2563eb',fillOpacity:1,interactive:false}).addTo(live);
+    if(targetPoint)L.polyline([userPoint,targetPoint],{color:'#7c3aed',weight:3,dashArray:'5 7',interactive:false}).addTo(live);
+  }
+  if(focus){
+    if(userPoint&&targetPoint)map.fitBounds([userPoint,targetPoint],{padding:[30,30],maxZoom:17,animate:false});
+    else if(userPoint||targetPoint)map.setView(userPoint||targetPoint,16,{animate:false});
+  }
+}
+function mapv(v){
+  const previousView=map?[map.getCenter(),map.getZoom()]:null;
+  if(map)map.remove();
+  map=null;mapLayers=null;
+  const mapped=S.d.filter(validPoint);
+  if(!S.d.some(record=>record.id===mapTargetId)){
+    mapTargetId=(mapped.find(record=>record.st==='pending')||mapped[0]||S.d[0])?.id??null;
+  }
+  v.innerHTML=`<section class="panel mapPanel" aria-label="${mt('target')}">
+    <div class="row"><button id="mapLocate" type="button" class="pri"></button><button id="mapTargetDetails" type="button" class="gy">${mt('details')}</button></div>
+    <label for="mapTarget">${mt('target')}</label><select id="mapTarget"><option value="">—</option></select>
+    <p id="mapDistance" role="status"></p><p id="mapGpsStatus" role="status"></p><p>${mt('tiles')}</p>
+    </section><div id="map"></div>`;
+  const select=$('#mapTarget');
+  for(const record of S.d)select.add(new Option((record.name||record.addr)+' · '+record.id,record.id));
+  select.value=mapTargetId??'';
+  select.onchange=()=>{mapTargetId=select.value||null;updateMapLocation(true)};
+  $('#mapLocate').onclick=toggleMapLocation;
+  $('#mapTargetDetails').onclick=()=>{if(mapTargetId)openSheet(mapTargetId)};
+  if(typeof L==='undefined'){
+    $('#map').textContent=mt('noMap');
+    updateMapLocation();
+    return;
+  }
+  map=L.map('map',{zoomAnimation:false});
+  if(previousView)map.setView(...previousView);
+  else if(mapped.length)map.fitBounds(mapped.map(record=>[record.lat,record.lng]),{padding:[30,30],maxZoom:17,animate:false});
+  else map.setView([22.01,82.57],11);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+  const markers=new Map();
+  mapLayers={markers,live:L.layerGroup().addTo(map)};
+  const colors={pending:'#a45c04',delivered:'#15803d'};
+  for(const record of mapped){
+    const title=record.name||record.addr||record.id;
+    const order=Number(record.o);
+    const icon=L.divIcon({className:'mapPin',html:Number.isInteger(order)&&order>0&&order<999?String(order):'',iconSize:[28,28]});
+    const marker=L.marker([record.lat,record.lng],{icon,title,alt:title}).addTo(map);
+    const pin=marker.getElement();
+    pin.style.backgroundColor=colors[record.st]||'#b91c1c';
+    // Keep Leaflet from focusing and scrolling the whole map before a pin receives its click.
+    L.DomEvent.on(pin,'mousedown',L.DomEvent.stopPropagation);
+    marker.on('click',()=>{mapTargetId=record.id;select.value=record.id;updateMapLocation(true)});
+    markers.set(record.id,marker);
+  }
+  const route=(S.route?.ids||[]).map(id=>S.d.find(record=>record.id===id)).filter(record=>record?.st==='pending'&&validPoint(record)).map(record=>[record.lat,record.lng]);
+  if(route.length>1)L.polyline(route,{dashArray:'6 8',interactive:false}).addTo(map);
+  updateMapLocation();
+}
 function rep(v){const c=k=>reportRows().filter(x=>x.st==k).length;v.innerHTML=`<h2>${new Date().toLocaleDateString()}</h2>`+['delivered','pending','na','wa','refused','ret'].map(k=>`<div class="card" style="border-color:#94a3b8"><h3>${t(k)}</h3><b style="margin-left:auto;font-size:24px">${c(k)}</b></div>`).join('')+`<button class="pri" style="width:100%" onclick="exp()">⬇️ CSV</button>`}
 function exp(){const h='id,name,address,phone,type,booking_office,product,booking_date,status,time,receiver,receiver_mobile,synced\n',b=reportRows().map(x=>[x.id,x.name,x.addr,x.phone,x.type,x.bo||'',x.pt||'',x.bd||'',x.st,x.ts||'',x.rcv||'',x.rph||'',x.sy?1:0].map(safeCsv).join(',')).join('\n');dl(h+b,'daak-report-'+new Date().toISOString().slice(0,10)+'.csv')}
 function dl(s,n){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'text/csv'}));a.download=n;a.click()}
@@ -181,7 +316,11 @@ if(r){x.lat=r[0];x.lng=r[1];x.ap=x.addr.split(',').length<2?1:r[2];x.gf=0;ok++}e
 gb=0;save();render();toast('📍 '+ok+'/'+L.length)}
 function pinHere(){if(!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(p=>{cur.lat=p.coords.latitude;cur.lng=p.coords.longitude;cur.ap=0;cur.gf=0;dirty(cur);save();$('#ls').textContent='✓ '+cur.lat.toFixed(4)+', '+cur.lng.toFixed(4);toast('📍 OK')},()=>toast('GPS?'),{enableHighAccuracy:true,timeout:15000})}
 const pk=x=>((x.name||'')+'|'+(x.addr||'')).toLowerCase();
-function sampleCsv(){dl('tracking_id,name,address,phone,type,booking_office,product,booking_date,lat,lng\nEC433548285IN,KRISHNA KUMAR PATRAKAR,"Pratik Journal Store, Janjgir",6266680046,SP DOC,Janjgir HO,SP_INLAND_DOC,21-8-2026,,\n','sample.csv')}
+function sampleCsv(){
+  const header='tracking_id,name,address,phone,type,booking_office,product,booking_date,lat,lng';
+  const rows=sampleDeliveries.map(([id,name,addr,type,lat,lng])=>[id,name,addr,'',type,'','','',lat,lng].map(safeCsv).join(','));
+  dl([header,...rows].join('\n')+'\n','daak-sample.csv');
+}
 let oimg=null,orot=0;
 function ocrOpen(){oimg=null;orot=0;$('#sc').innerHTML=`<h2 style="font-size:20px;margin:0">${t('scan')}</h2><p style="font-size:13px;color:#64748b;margin:6px 0 10px">${t('ocrnote')}</p><label class="pri" style="display:block;text-align:center;padding:14px;border-radius:12px;font-weight:700">📸<input type="file" accept="image/*" hidden onchange="ocrPick(this)"></label><div id="ocs" style="margin-top:10px"></div><button class="gy" style="width:100%;margin-top:8px" onclick="closeSheet()">${t('close')}</button>`;$('#sheet').style.display='flex'}
 async function ocrPick(i){const f=i.files[0];if(!f)return;oimg=await createImageBitmap(f);orot=0;ocrPrev()}

@@ -1,4 +1,32 @@
-const C='daak-v8',A=['./','./index.html','./manifest.json','./icon-192.png'];
-self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(A)).then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('daak-')&&k!==C).map(k=>caches.delete(k)))).then(()=>clients.claim())));
-self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.includes('/api/'))return;e.respondWith(fetch(e.request).then(async r=>{if(r.ok){const c=await caches.open(C);await c.put(e.request,r.clone())}return r}).catch(async()=>await caches.match(e.request)||(e.request.mode==='navigate'?await caches.match('./index.html'):Response.error())))});
+const scope = self.registration.scope;
+const cachePrefix = 'daak-shell:' + scope + ':';
+const cacheName = cachePrefix + 'v9';
+const shell = [
+  './index.html', './manifest.json', './icon-192.png', './icon-512.png',
+  './vendor/leaflet/leaflet.css', './vendor/leaflet/leaflet.js'
+].map(path => new URL(path, scope).href);
+
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(caches.keys().then(keys => Promise.all(
+    keys.filter(key => key.startsWith(cachePrefix) && key !== cacheName).map(key => caches.delete(key))
+  )).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  const isAppPage = request.mode === 'navigate' && (
+    new URL(request.url).pathname === new URL(scope).pathname ||
+    new URL(request.url).pathname === new URL('./index.html', scope).pathname
+  );
+  if (request.method !== 'GET' || !request.url.startsWith(scope) || (!isAppPage && !shell.includes(request.url))) return;
+  event.respondWith(fetch(request).catch(async () => {
+    const cache = await caches.open(cacheName);
+    return await cache.match(isAppPage ? shell[0] : request) ||
+      await caches.match(isAppPage ? shell[0] : request, {cacheName:'daak-v8'}) ||
+      Response.error();
+  }));
+});

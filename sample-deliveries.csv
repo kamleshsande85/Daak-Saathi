@@ -1,3 +1,6 @@
-trackingId,recipientName,address,phone,articleType,lat,lng,distanceKm
-ED123456789IN,Asha Verma,"House 12, Main Road",9876543210,Speed Post,23.25,77.41,0.8
-RP987654321IN,Rahul Singh,"Flat 4, Green Colony",,Registered Letter,,,1.2
+tracking_id,name,address,phone,type,booking_office,product,booking_date,lat,lng
+DEMO-DAAK-A1,Demo Recipient 01,"Demo House 1, Test Colony A, Janjgir",,Speed Post,,,,22.006,82.569
+DEMO-DAAK-A2,Demo Recipient 02,"Demo House 2, Test Colony A, Janjgir",,Parcel,,,,22.008,82.571
+DEMO-DAAK-B1,Demo Recipient 03,"Demo House 3, Test Colony B, Naila",,Registered Post,,,,22.015,82.566
+DEMO-DAAK-C1,Demo Recipient 04,"Demo House 4, Test Colony C, Champa",,Letter,,,,22.028,82.646
+DEMO-DAAK-C2,Demo Recipient 05,"Demo House 5, Test Colony C, Champa",,Parcel,,,,,

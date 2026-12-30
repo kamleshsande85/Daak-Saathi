@@ -29,3 +29,11 @@ Responsive desktop sidebar, mobile six-tab navigation, overview dashboard, quick
 
 ## Phase 5
 Authenticated server backup retrieval, bounded sync batches (five records per manual/online attempt), server validation, no-store API headers, AES-256-GCM encrypted export and restore using PBKDF2-SHA256 (600,000 iterations), local storage transaction completion checks, and API regression tests. Plain JSON export remains available; browser IndexedDB and server SQLite remain unencrypted. Single-user token authentication is not a complete login/session system. Server restore merges only missing IDs; server deletion and concurrent-device conflict resolution remain unimplemented. Run tests with `pip install httpx` and `python -m unittest discover -s tests -v`. CI configured; results must be verified.
+
+## Live map preview
+
+Open **Map**, choose a delivery from the dropdown or select its pin, then tap **Show my location**. The blue dot and accuracy circle show the browser's current fix. The distance is straight-line (meters or kilometers), and an approximate delivery pin is labelled as such. CSV imports and manual article entry accept latitude and longitude as a pair. Deliveries without a pin show a clear message.
+
+Live location starts only on request, stays in memory, and stops when you leave the Map tab or switch away from the page. Distance is calculated locally. The map shell and Leaflet are cached for offline use after first load. OpenStreetMap tiles still require internet and the requested tiles can reveal the area in view to the tile provider.
+
+GitHub Pages serves the public PWA preview; leave the sync URL empty there and use synthetic records only. Hosting real delivery records still requires persistent storage, proper authentication, conflict handling, proof-data protection, and a privacy review.
