@@ -14,6 +14,14 @@ The app requests no automatic road refresh. It discards results after a target o
 
 GPS starts on request and stops on leaving the map or hiding the page. The manual start stays in memory until cleared, leaving the map or leaving the page. The route order and total estimate can be saved, while the live and manual start coordinates stay out of saved records. **Pin here** in article details is a separate action that saves the current location as a delivery address.
 
+## Field tools and 20 test articles
+
+Use **Settings → Add 20 test articles** or import [Daak_Saathi_Field_Test_20.csv](./Daak_Saathi_Field_Test_20.csv). Both use the same 20 synthetic IDs. Imports append missing IDs and skip duplicates. The five built-in demos plus these 20 rows give 25 articles on a new install. Phone fields are blank. No real customer names or destinations are provided.
+
+- **100 m alerts**. In Map, set the manual start to latitude `22.012` and longitude `82.580`. The first three test articles are 30, 60 and 90 m away. The fourth is 111 m away. Manual starts show a preview. Selecting a row changes the delivery target. Live GPS can also vibrate on supported devices. Dismissed alerts rearm after moving beyond 130 m or restarting the location session. The map must remain open and visible. Approximate and lookup-only pins are excluded. Alerts pause when GPS uncertainty exceeds 100 m.
+- **Saved delivery pins**. Mark `DS-FIELD-01` delivered. `DS-FIELD-19` has the same recipient and address and should inherit the pin. `DS-FIELD-20` stays unpinned. Reuse also works for new manual, CSV, contact and reviewed OCR entries. The app matches the full name and address, ignoring case, spacing and spaces around commas. It skips missing names, approximate locations, automatic lookups, conflicting source pins more than 50 m apart, and articles with existing coordinates. Review the label before use. Disable future matching in Settings. Pins are drawn from explicit **Pin here** actions or delivered records with precise coordinates.
+- **Reattempts**. Mark `DS-FIELD-02` **Not Available**. Enter a note and choose a time or **Schedule later**. **Home → Reattempts** groups missed deliveries by due, upcoming and unscheduled. Times are displayed in the device's local timezone. Use **Reschedule** to move or remove a visit, or **Retry now** to put the item back in pending and open its details. A schedule change does not count as another visit. Times and notes are included in encrypted backups. The report CSV includes the next scheduled time in UTC. No background notifications are sent.
+
 ## Offline use and records
 
 - The app shell and Leaflet are cached after the first successful load. Map tiles need internet and reveal the area in view to the tile provider. Offline, the app still supports local records, manual coordinates, straight-line distances, nearest stops and encrypted file backups.
@@ -56,7 +64,7 @@ Open http://127.0.0.1:8000. To test the separate server sync feature, use **Sett
 
 ## Verification
 
-Run `python -m unittest discover -s tests -v` for the server. With Node.js, Playwright and Chromium available, start the static preview and run `node tests/map-backup.cjs`. Optionally set `CHROME_BIN` to a Chromium executable. The browser test uses a fresh context, simulated GPS, stubbed routing, and mocked Google sign-in and Drive responses. It verifies encryption and restore without using real accounts.
+Run `python -m unittest discover -s tests -v` for the server. With Node.js, Playwright and Chromium available, start the static preview and run `node tests/map-backup.cjs` and `node tests/field-tools.cjs`. Optionally set `CHROME_BIN` to a Chromium executable. The browser test uses a fresh context, simulated GPS, stubbed routing, and mocked Google sign-in and Drive responses. It verifies encryption and restore without using real accounts.
 
 ## Rollout limits
 

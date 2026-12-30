@@ -71,6 +71,7 @@ input,select,textarea{background:var(--surface);color:var(--ink);border-color:va
 <script src="./vendor/leaflet/leaflet.js"></script>
 <script src="./delivery-map.js"></script>
 <script src="./backup.js"></script>
+<script src="./field-tools.js"></script>
 <script src="./app-ui.js"></script>
 <script>
 const $=s=>document.querySelector(s),T={
@@ -114,7 +115,7 @@ async function serverRestore(){try{if(!S.url||!S.token)throw Error('Configure ba
 function navigateTab(next){tab=next;render()}
 function themeToggle(){S.dark=!S.dark;document.documentElement.dataset.theme=S.dark?'dark':'light';save();render()}
 function quickActions(row,x){const actions=document.createElement('div');actions.className='quickActions';if(x.phone&&/^[+0-9 ()-]{3,24}$/.test(x.phone)){const a=document.createElement('a');a.className='bl';a.href='tel:'+x.phone;a.textContent=t('call');a.onclick=e=>e.stopPropagation();actions.append(a)}const nav=document.createElement('a');nav.className='bl';nav.href=validPoint(x)?'https://www.google.com/maps/dir/?api=1&destination='+x.lat+','+x.lng:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(x.addr);nav.target='_blank';nav.rel='noopener noreferrer';nav.textContent=t('nav');nav.onclick=e=>e.stopPropagation();const b=document.createElement('button');b.className='gy';b.textContent=S.lang==='hi'?'विवरण':'Details';b.onclick=e=>{e.stopPropagation();openSheet(x.id)};actions.append(nav,b);row.append(actions)}
-function addressBook(v){v.innerHTML='<section class="panel"><h2>Recipient directory / पता सूची</h2><input id="contactSearch" placeholder="Search name or address"><div id="contactRows"></div></section>';const draw=()=>{const q=$('#contactSearch').value.toLowerCase();const out=$('#contactRows');out.replaceChildren();const groups=new Map();for(const x of S.d){const k=pk(x);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}for(const rows of groups.values()){const x=rows[rows.length-1];if(!(x.name+' '+x.addr).toLowerCase().includes(q))continue;const row=document.createElement('div');row.className='card';const detail=document.createElement('div');detail.className='articleDetail';const h=document.createElement('h3');h.textContent=x.name||x.id;const p=document.createElement('p');p.textContent=x.addr+' · '+rows.length+' articles';detail.append(h,p);row.append(detail);quickActions(row,x);const reuse=document.createElement('button');reuse.className='gy';reuse.textContent='New article';reuse.onclick=()=>{addArticle();$('#aname').value=x.name||'';$('#aaddr').value=x.addr||'';$('#aphone').value=x.phone||''};row.append(reuse);out.append(row)}if(!out.children.length)out.textContent='No matching recipients'};$('#contactSearch').oninput=draw;draw()}
+function addressBook(v){v.innerHTML='<section class="panel"><h2>Recipient directory / पता सूची</h2><input id="contactSearch" placeholder="Search name or address"><div id="contactRows"></div></section>';const draw=()=>{const q=$('#contactSearch').value.toLowerCase();const out=$('#contactRows');out.replaceChildren();const groups=new Map(),pins=savedPins();for(const x of S.d){const k=pk(x);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}for(const rows of groups.values()){const x=rows[rows.length-1];if(!(x.name+' '+x.addr).toLowerCase().includes(q))continue;const row=document.createElement('div');row.className='card';const detail=document.createElement('div');detail.className='articleDetail';const h=document.createElement('h3');h.textContent=x.name||x.id;const p=document.createElement('p');p.textContent=x.addr+' · '+rows.length+' articles'+(pins.get(pk(x))?' · '+bi('Saved pin','सेव पिन'):'');detail.append(h,p);row.append(detail);quickActions(row,x);const reuse=document.createElement('button');reuse.className='gy';reuse.textContent='New article';reuse.onclick=()=>{addArticle();$('#aname').value=x.name||'';$('#aaddr').value=x.addr||'';$('#aphone').value=x.phone||'';$('#aname').oninput()};row.append(reuse);out.append(row)}if(!out.children.length)out.textContent='No matching recipients'};$('#contactSearch').oninput=draw;draw()}
 
 
 let areaFilter='';
@@ -125,21 +126,24 @@ let groupArea=false;
 function optimizeStops(points,start){const remaining=points.slice(),route=[];let current=start||remaining.shift();if(!start&&current)route.push(current);while(remaining.length){let j=0;for(let i=1;i<remaining.length;i++)if(hav(current,remaining[i])<hav(current,remaining[j]))j=i;current=remaining.splice(j,1)[0];route.push(current)}const distance=a=>a.reduce((sum,x,i)=>sum+(i?hav(a[i-1],x):start?hav(start,x):0),0);let best=distance(route);for(let pass=0;pass<3&&route.length<=150;pass++){let improved=false;for(let i=start?0:1;i<route.length-1;i++)for(let j=i+1;j<route.length;j++){const a=route[i-1]||start,b=route[i],c=route[j],d=route[j+1];const delta=hav(a,c)-hav(a,b)+(d?hav(b,d)-hav(c,d):0);if(delta<-0.000001){route.splice(i,j-i+1,...route.slice(i,j+1).reverse());best+=delta;improved=true}}if(!improved)break}return {route,km:distance(route)}}
 function routePlan(startPoint=null){const pending=S.d.filter(x=>x.st==='pending'&&(!areaFilter||locality(x)===areaFilter));const points=pending.filter(validPoint),missing=pending.filter(x=>!validPoint(x));if(!points.length)return toast('No valid GPS coordinates');const go=async start=>{const {route,km}=optimizeStops(points,start);route.concat(missing).forEach((x,i)=>x.o=i+1);S.route={ids:route.map(x=>x.id),km,missing:missing.length,at:new Date().toISOString()};await save();groupArea=false;render();if(startPoint)showStops();toast(mt('routeSaved')+' · '+route.length+' '+mt('stops')+' · '+formatDistance(km)+' '+mt('distance'))};if(startPoint)return go(startPoint);if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>go({lat:p.coords.latitude,lng:p.coords.longitude}),()=>go(null),{timeout:6000,maximumAge:60000});else go(null)}
 function routeSummary(v){if(!S.route)return;const box=document.createElement('div');box.className='card';box.textContent='Last route estimate: '+S.route.ids.length+' mapped stops · '+S.route.km.toFixed(1)+' km straight-line · '+S.route.missing+' without GPS';v.prepend(box)}
-function attemptPanel(){const x=cur;const p=document.createElement('section');p.innerHTML='<h2>Locality / क्षेत्र</h2><div class="row"><input id="areaEdit" maxlength="100"><button class="gy" id="areaSave">Save</button></div><h2>Attempt note / टिप्पणी</h2><textarea id="attemptNote" maxlength="500" rows="2" style="width:100%"></textarea><h2>Delivery history / इतिहास</h2><div id="attemptHistory"></div>';$('#sc').append(p);$('#areaEdit').value=x.area||'';$('#areaSave').onclick=async()=>{x.area=$('#areaEdit').value.trim();dirty(x);await save();toast('Locality saved')};const list=$('#attemptHistory');for(const a of (x.history||[]).slice().reverse()){const el=document.createElement('p');el.textContent=new Date(a.at).toLocaleString()+' · '+(t(a.status)||a.status)+(a.note?' · '+a.note:'');list.append(el)}if(!list.children.length)list.textContent='No recorded attempts'}
+function attemptPanel(){const x=cur;const p=document.createElement('section');p.innerHTML='<h2>Locality / क्षेत्र</h2><div class="row"><input id="areaEdit" maxlength="100"><button class="gy" id="areaSave">Save</button></div><h2>Attempt note / टिप्पणी</h2><textarea id="attemptNote" maxlength="500" rows="2" style="width:100%"></textarea><h2>Delivery history / इतिहास</h2><div id="attemptHistory"></div>';$('#sc').append(p);$('#areaEdit').value=x.area||'';$('#areaSave').onclick=async()=>{x.area=$('#areaEdit').value.trim();dirty(x);await save();toast('Locality saved')};const list=$('#attemptHistory');for(const a of (x.history||[]).slice().reverse()){const el=document.createElement('p');el.textContent=historyText(a);list.append(el)}if(!list.children.length)list.textContent='No recorded attempts'}
 function safeCsv(v){let s=String(v??'');if(/^[\s]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}
 
 
 function addArticle(){
-$('#sc').innerHTML='<h2>New article / नई डाक</h2><form id="articleForm"><label>Tracking ID<input id="aid" required maxlength="80" pattern="[A-Za-z0-9-]+"></label><button type="button" class="bl" onclick="scanBarcode()">Scan barcode image</button><input type="file" id="barcodeFile" accept="image/*" capture="environment" hidden><label>Name / नाम<input id="aname" required maxlength="150"></label><label>Address / पता<input id="aaddr" required maxlength="500"></label><label>Phone<input id="aphone" type="tel" maxlength="20"></label><div class="g2"><label>Latitude (optional)<input id="alat" type="number" min="-90" max="90" step="any"></label><label>Longitude (optional)<input id="alng" type="number" min="-180" max="180" step="any"></label></div><label>Type<select id="atype"><option>Speed Post</option><option>Registered Post</option><option>Parcel</option><option>Letter</option></select></label><button class="gr" type="submit">Save / सेव</button><button class="gy" type="button" onclick="closeSheet()">Cancel</button></form>';
+$('#sc').innerHTML='<h2>New article / नई डाक</h2><form id="articleForm"><label>Tracking ID<input id="aid" required maxlength="80" pattern="[A-Za-z0-9\\-]+"></label><button type="button" class="bl" onclick="scanBarcode()">Scan barcode image</button><input type="file" id="barcodeFile" accept="image/*" capture="environment" hidden><label>Name / नाम<input id="aname" required maxlength="150"></label><label>Address / पता<input id="aaddr" required maxlength="500"></label><label>Phone<input id="aphone" type="tel" maxlength="20"></label><div class="g2"><label>Latitude (optional)<input id="alat" type="number" min="-90" max="90" step="any"></label><label>Longitude (optional)<input id="alng" type="number" min="-180" max="180" step="any"></label></div><label>Type<select id="atype"><option>Speed Post</option><option>Registered Post</option><option>Parcel</option><option>Letter</option></select></label><button class="gr" type="submit">Save / सेव</button><button class="gy" type="button" onclick="closeSheet()">Cancel</button></form>';
 $('#sheet').style.display='flex';
-$('#articleForm').onsubmit=async e=>{e.preventDefault();const id=$('#aid').value.trim().toUpperCase(),name=$('#aname').value.trim(),addr=$('#aaddr').value.trim();if(!name||!addr||S.d.some(x=>x.id.toUpperCase()===id))return toast('Missing details or duplicate ID');const lat=parseCoordinate($('#alat').value),lng=parseCoordinate($('#alng').value);if((lat!==null||lng!==null)&&!validPoint({lat,lng}))return toast('Enter both valid coordinates');const x={id,name,addr,lat,lng,phone:$('#aphone').value.trim(),type:$('#atype').value,st:'pending',added:localDay()};dirty(x);S.d.push(x);await save();closeSheet();render()};
+setupPinHint();$('#sc').scrollTop=0;
+$('#articleForm').onsubmit=async e=>{e.preventDefault();const id=$('#aid').value.trim().toUpperCase(),name=$('#aname').value.trim(),addr=$('#aaddr').value.trim();if(!name||!addr||S.d.some(x=>x.id.toUpperCase()===id))return toast('Missing details or duplicate ID');const lat=parseCoordinate($('#alat').value),lng=parseCoordinate($('#alng').value);if((lat!==null||lng!==null)&&!validPoint({lat,lng}))return toast('Enter both valid coordinates');const x={id,name,addr,lat,lng,phone:$('#aphone').value.trim(),type:$('#atype').value,st:'pending',added:localDay()};if(!$('#learnHint').hidden&&!$('#applyLearned').checked)x.skipLearning=true;
+const learned=useSavedPin(x,savedPins());
+dirty(x);S.d.push(x);await save();closeSheet();render();if(learned)toast(reusedMessage(1))};
 }
 function scanBarcode(){if(!('BarcodeDetector' in window)){toast('Barcode detection unsupported; enter ID manually');return}const f=$('#barcodeFile');f.onchange=async()=>{let bitmap;try{if(!f.files[0])return;bitmap=await createImageBitmap(f.files[0]);const hits=await new BarcodeDetector().detect(bitmap);const hit=hits.find(x=>/^[A-Za-z0-9-]{1,80}$/.test(x.rawValue));if(!hit)throw Error();if($('#aid'))$('#aid').value=hit.rawValue.toUpperCase();toast('Check scanned ID')}catch(e){toast('No readable barcode; enter ID manually')}finally{if(bitmap)bitmap.close();f.value=''}};f.click()}
 function localDay(ts){const d=ts?new Date(ts):new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
 let reportDay='';
 function reportRows(){return S.d.filter(x=>!reportDay||(x.ts?localDay(x.ts):x.added)===reportDay)}
 function reportFilter(v){const p=document.createElement('div');p.className='row';p.innerHTML='<input type="date" id="reportDay"><button class="gy" id="allDates">All dates</button><button class="gy" id="printReport">Print / PDF</button>';v.prepend(p);$('#reportDay').value=reportDay;$('#reportDay').onchange=e=>{reportDay=e.target.value;render()};$('#allDates').onclick=()=>{reportDay='';render()};$('#printReport').onclick=()=>window.print()}
-async function restoreBackup(input,encryptedOnly=false){try{const f=input.files[0];if(!f)return;if(f.size>maxBackupBytes)throw Error('File too large');const envelope=JSON.parse(await f.text());if(encryptedOnly&&envelope?.format!=='daak-aes-gcm-v1')throw Error('Encrypted backup required');const b=await decodeBackup(envelope);if(!Array.isArray(b.d)||b.d.length>10000)throw Error('Invalid backup');const seen=new Set(S.d.map(x=>x.id.toUpperCase())),rows=[];for(const a of b.d){if(!a||typeof a.id!=='string'||!/^[A-Za-z0-9-]{1,80}$/.test(a.id)||typeof a.name!=='string'||typeof a.addr!=='string'||!Object.hasOwn(ST,a.st))throw Error('Invalid record');const id=a.id.toUpperCase();if(seen.has(id))continue;seen.add(id);const x={id,name:a.name.slice(0,150),addr:a.addr.slice(0,500),st:a.st,type:String(a.type||'Letter').slice(0,80),phone:String(a.phone||'').slice(0,20)};for(const k of ['bo','pt','bd','ts','rcv','rph','added','area'])if(typeof a[k]==='string')x[k]=a[k].slice(0,200);if(Number.isFinite(a.lat)&&Math.abs(a.lat)<=90&&Number.isFinite(a.lng)&&Math.abs(a.lng)<=180){x.lat=a.lat;x.lng=a.lng;x.ap=Boolean(a.ap)}for(const k of ['photo','sig'])if(typeof a[k]==='string'&&a[k].length<1500000&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(a[k]))x[k]=a[k];if(Array.isArray(a.history))x.history=a.history.filter(h=>h&&typeof h.at==='string'&&Number.isFinite(Date.parse(h.at))&&Object.hasOwn(ST,h.status)).map(h=>({at:h.at,status:h.status,note:String(h.note||'').slice(0,500)}));dirty(x);rows.push(x)}if(!confirm(bi('Merge '+rows.length+' new records? Existing records are preserved.',rows.length+' नई डाक जोड़ें? मौजूदा डाक नहीं बदलेगी।')))return;const next={...S,d:S.d.concat(rows)};await idb('put','s',next);S=next;render();toast(rows.length+bi(' restored',' डाक वापस मिलीं'))}catch(e){toast('Restore failed: '+e.message)}finally{input.value=''}}
+async function restoreBackup(input,encryptedOnly=false){try{const f=input.files[0];if(!f)return;if(f.size>maxBackupBytes)throw Error('File too large');const envelope=JSON.parse(await f.text());if(encryptedOnly&&envelope?.format!=='daak-aes-gcm-v1')throw Error('Encrypted backup required');const b=await decodeBackup(envelope);if(!Array.isArray(b.d)||b.d.length>10000)throw Error('Invalid backup');const seen=new Set(S.d.map(x=>x.id.toUpperCase())),rows=[];for(const a of b.d){if(!a||typeof a.id!=='string'||!/^[A-Za-z0-9-]{1,80}$/.test(a.id)||typeof a.name!=='string'||typeof a.addr!=='string'||!Object.hasOwn(ST,a.st))throw Error('Invalid record');const id=a.id.toUpperCase();if(seen.has(id))continue;seen.add(id);const x={id,name:a.name.slice(0,150),addr:a.addr.slice(0,500),st:a.st,type:String(a.type||'Letter').slice(0,80),phone:String(a.phone||'').slice(0,20)};for(const k of ['bo','pt','bd','ts','rcv','rph','added','area'])if(typeof a[k]==='string')x[k]=a[k].slice(0,200);if(Number.isFinite(a.lat)&&Math.abs(a.lat)<=90&&Number.isFinite(a.lng)&&Math.abs(a.lng)<=180){x.lat=a.lat;x.lng=a.lng;x.ap=Boolean(a.ap)}for(const k of ['photo','sig'])if(typeof a[k]==='string'&&a[k].length<1500000&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(a[k]))x[k]=a[k];restoreFieldData(x,a);if(Array.isArray(a.history))x.history=a.history.filter(h=>h&&typeof h.at==='string'&&Number.isFinite(Date.parse(h.at))&&Object.hasOwn(ST,h.status)).map(restoreEvent);dirty(x);rows.push(x)}if(!confirm(bi('Merge '+rows.length+' new records? Existing records are preserved.',rows.length+' नई डाक जोड़ें? मौजूदा डाक नहीं बदलेगी।')))return;const next={...S,d:S.d.concat(rows)};const pins=savedPins(next.d);rows.forEach(row=>useSavedPin(row,pins));await idb('put','s',next);S=next;render();toast(rows.length+bi(' restored',' डाक वापस मिलीं'))}catch(e){toast('Restore failed: '+e.message)}finally{input.value=''}}
 
 async function sync(m){if(syncing)return;if(!navigator.onLine||!S.url||!S.token){if(m)toast('Offline or backup not configured');return}
 const qd=S.d.filter(x=>!x.sy).slice(0,5).map(x=>({id:x.id,revision:x.rev,payload:structuredClone(x)}));if(!qd.length){if(m)toast('No pending changes');return}
@@ -147,35 +151,99 @@ syncing=true;try{const u=new URL(S.url);if(u.protocol!=='https:'&&!(u.protocol==
 const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.token},body:JSON.stringify({changes:qd}),redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Sync failed');const a=await r.json();if(!Array.isArray(a.accepted))throw Error('Invalid acknowledgement');
 for(const x of S.d){if(a.accepted.some(y=>y.id===x.id&&y.revision===x.rev))x.sy=1}await save();render();if(m)toast('Backup acknowledged; remaining: '+S.d.filter(x=>!x.sy).length)}catch(e){if(m)toast('Backup failed; changes retained')}finally{syncing=false}}
 function dirty(x){x.rev=crypto.randomUUID();x.sy=0}
-function render(){if(tab!=='map')leaveMap();if(document.body.dataset.view!==tab)$('#v').scrollTop=0;head();const v=$('#v');if(tab=='home')dashboard(v);else if(tab=='contacts')addressBook(v);else if(tab=='list'){list(v);routeSummary(v);areaControl(v)}else if(tab=='map')mapv(v);else if(tab=='rep'){rep(v);reportFilter(v)}else set(v)}
+function render(){
+  if(tab!=='map')leaveMap();
+  const v=$('#v');
+  if(document.body.dataset.view!==tab)v.scrollTop=0;
+  head();
+  scheduleRetryRefresh();
+  if(tab==='retry')retryQueue(v);
+  else if(tab==='home'){dashboard(v);mountRetryHome()}
+  else if(tab==='contacts')addressBook(v);
+  else if(tab==='list'){list(v);routeSummary(v);areaControl(v)}
+  else if(tab==='map')mapv(v);
+  else if(tab==='rep'){rep(v);reportFilter(v)}
+  else set(v);
+}
 function list(v){const f=['all','pending','delivered','issue'],mg=S.d.filter(x=>!validPoint(x)&&x.addr).length;let L=S.d.filter(x=>(flt=='all'||(flt=='issue'?!['pending','delivered'].includes(x.st):x.st==flt))&&(!areaFilter||locality(x)===areaFilter)&&(x.name+x.addr+x.id).toLowerCase().includes(q.toLowerCase()));
 L.sort((a,b)=>(groupArea?locality(a).localeCompare(locality(b)):0)||((a.st!='pending')-(b.st!='pending'))||((a.o||500)-(b.o||500)));
 v.innerHTML=`<div class="row"><button class="gr" onclick="addArticle()">＋ Add / जोड़ें</button><button class="ye" onclick="ocrOpen()">${t('scan')}</button>${mg?`<button class="bl" onclick="geo(1)">${t('geo')} (${mg})</button>`:''}</div><div class="row"><input id="qi" placeholder="${t('search')}" value="${esc(q)}"><button class="pri" style="flex:none" onclick="nearest()">${t('near')}</button></div><div class="row">${f.map(k=>`<button class="${flt==k?'pri':'gy'}" onclick="flt='${k}';render()" style="min-height:40px;font-size:13px;padding:0 4px">${t(k)}</button>`).join('')}</div>`+
-(L.length?L.map(x=>`<div class="card ${x.st}" data-id="${esc(x.id)}"><div class="n">${x.o&&x.o<999?x.o:'•'}</div><div><h3>${esc(x.name||x.addr)}</h3><p>${x.name?esc(x.addr):''}</p>${x.bd?`<p style="font-size:12px">📅 ${esc(x.bd)} • ${esc(x.bo||'')}</p>`:''}<span class="tag ${ST[x.st]||'rd'}">${esc(x.type)} • ${t(x.st)}${!x.sy?' ⏳':''}</span></div></div>`).join(''):`<p style="padding:20px;text-align:center;color:#64748b">${t('empty')}</p>`);
-v.querySelectorAll('[data-id]').forEach(el=>{el.onclick=()=>openSheet(el.dataset.id);const x=S.d.find(a=>a.id===el.dataset.id);if(x)quickActions(el,x)});const i=$('#qi');i.oninput=()=>{q=i.value;const p=i.selectionStart;list(v);routeSummary(v);areaControl(v);const j=$('#qi');j.focus();j.setSelectionRange(p,p)}}
+(L.length?L.map(x=>`<div class="card ${x.st}" data-id="${esc(x.id)}"><div class="n">${x.o&&x.o<999?x.o:'•'}</div><div><h3>${esc(x.name||x.addr)}</h3><p>${x.name?esc(x.addr):''}</p>${x.bd?`<p style="font-size:12px">📅 ${esc(x.bd)} • ${esc(x.bo||'')}</p>`:''}<span class="tag ${ST[x.st]||'rd'}">${esc(x.type)} • ${t(x.st)}${syncConfigured()&&!x.sy?' ⏳':''}</span></div></div>`).join(''):`<p style="padding:20px;text-align:center;color:#64748b">${t('empty')}</p>`);
+const retries=document.createElement('button');
+retries.className='retryLink bl';
+retries.textContent=retryTitle()+' · '+S.d.filter(x=>x.st==='na').length;
+retries.onclick=openRetries;
+v.querySelector('#qi').parentElement.before(retries);
+const byId=new Map(L.map(x=>[x.id,x]));
+v.querySelectorAll('[data-id]').forEach(el=>{el.onclick=()=>openSheet(el.dataset.id);const x=byId.get(el.dataset.id);if(x){
+  quickActions(el,x);
+  const meta=x.st==='na'?retrySummary(x):x.pinSource==='learned'?bi('Saved pin','सेव पिन'):'';
+  if(meta){
+    const p=document.createElement('p');p.className='fieldMeta';p.textContent=meta;
+    el.children[1].append(p);
+  }
+}});const i=$('#qi');i.oninput=()=>{q=i.value;const p=i.selectionStart;list(v);routeSummary(v);areaControl(v);const j=$('#qi');j.focus();j.setSelectionRange(p,p)}}
 function openSheet(id){cur=S.d.find(x=>x.id==id);tmp={photo:cur.photo,sig:cur.sig};const x=cur,nv=validPoint(x)?`https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.addr)}`;
 $('#sc').innerHTML=`<h2 style="font-size:20px;margin:0">${esc(x.name||x.addr)}</h2><p>${x.name?esc(x.addr):''}</p><p style="color:#64748b">${esc(x.type)} • ${esc(x.id)}${x.bd?' • 📅 '+esc(x.bd):''}${x.bo?' • '+esc(x.bo):''}</p>
-<div class="g2">${x.phone?`<a href="tel:${esc(x.phone)}"><button class="bl" style="width:100%">${t('call')}</button></a>`:'<span></span>'}<a href="${nv}" target="_blank"><button class="bl" style="width:100%">${t('nav')}</button></a></div><div class="g2"><button class="gy" onclick="pinHere()">${t('pin')}</button><span id="ls" style="font-size:12px;color:#64748b;align-self:center">${validPoint(x)?(x.ap?t('approx'):'✓ '+x.lat.toFixed(4)+', '+x.lng.toFixed(4)):t('nogeo')}</span></div>
+<div class="g2">${x.phone?`<a href="tel:${esc(x.phone)}"><button class="bl" style="width:100%">${t('call')}</button></a>`:'<span></span>'}<a href="${nv}" target="_blank"><button class="bl" style="width:100%">${t('nav')}</button></a></div><div class="g2"><button class="gy" onclick="pinHere()">${t('pin')}</button><span id="ls" style="font-size:12px;color:#64748b;align-self:center">${esc(pinInfo(x))}</span></div>
 <label class="pri" style="display:block;text-align:center;padding:14px;border-radius:12px;font-weight:700">${t('photo')}<input type="file" accept="image/*" capture="environment" hidden onchange="shot(this)"></label><div id="pv">${tmp.photo?`<img class="pf" src="${tmp.photo}">`:''}</div>
 <h2>${t('sig')} <button class="gy" style="min-height:32px;font-size:12px" onclick="sigClr()">${t('clr')}</button></h2><canvas id="sig"></canvas>
 <div class="row"><input id="rc" placeholder="${t('rcv')}" value="${esc(x.rcv||'')}"><input id="rp" inputmode="tel" placeholder="${t('rph')}" value="${esc(x.rph||'')}"></div><div class="g2"><button class="gr" onclick="setSt('delivered')">✅ ${t('delivered')}</button><button class="bl" onclick="setSt('na')">🚪 ${t('na')}</button><button class="rd" onclick="setSt('wa')">📍 ${t('wa')}</button><button class="rd" onclick="setSt('refused')">🚫 ${t('refused')}</button><button class="rd" onclick="setSt('ret')">↩️ ${t('ret')}</button></div>
 ${x.st!='pending'?`<button class="ye" style="width:100%;margin-bottom:8px" onclick="setSt('pending')">↺ ${t('pending')}</button>`:''}<button class="gy" style="width:100%" onclick="closeSheet()">${t('close')}</button>`;
-$('#sheet').style.display='flex';sigInit();attemptPanel()}
+$('#sheet').style.display='flex';$('#sc').scrollTop=0;sigInit();attemptPanel();retrySheet(x)}
 const closeSheet=()=>$('#sheet').style.display='none';
 function shot(i){const f=i.files[0];if(!f)return;const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,640/im.width);c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);tmp.photo=c.toDataURL('image/jpeg',.6);$('#pv').innerHTML=`<img class="pf" src="${tmp.photo}">`};im.src=URL.createObjectURL(f)}
 let drew=0;function sigInit(){const c=$('#sig'),r=c.getBoundingClientRect();c.width=r.width;c.height=r.height;const g=c.getContext('2d');g.lineWidth=3;g.lineCap='round';drew=0;
 if(tmp.sig){const im=new Image();im.onload=()=>g.drawImage(im,0,0,c.width,c.height);im.src=tmp.sig}let d=0;const p=e=>{const b=c.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
 c.onpointerdown=e=>{d=1;drew=1;c.setPointerCapture(e.pointerId);g.beginPath();g.moveTo(...p(e))};c.onpointermove=e=>{if(d){g.lineTo(...p(e));g.stroke()}};c.onpointerup=()=>d=0}
 function sigClr(){const c=$('#sig');c.getContext('2d').clearRect(0,0,c.width,c.height);drew=0;tmp.sig=null}
-function setSt(s){const x=cur;x.st=s;x.ts=new Date().toISOString();(x.history||(x.history=[])).push({at:x.ts,status:s,note:$('#attemptNote')?.value.trim()||''});dirty(x);x.rcv=$('#rc').value.trim();x.rph=$('#rp').value.trim();if(s=='delivered'&&validPoint(x)&&!x.ap)(S.pl=S.pl||{})[pk(x)]=[x.lat,x.lng];if(s=='delivered'){x.photo=tmp.photo;if(drew)x.sig=$('#sig').toDataURL('image/png');else if(!tmp.sig)x.sig=null}
-if(tab==='map'&&s!=='pending'&&mapTargetId===x.id){
-  const next=nearestPending(mapPosition).record||S.d.find(item=>item.st==='pending'&&validPoint(item));
-  if(next){mapTargetId=next.id;targetChosen=false}
-  resetRoad();
+let statusSaving=false;
+async function setSt(status){
+  if(statusSaving)return;
+  const x=cur;
+  const choice=status==='na'?await chooseRetry(x,true):null;
+  if((status==='na'&&!choice)||x!==cur||!S.d.includes(x))return;
+  statusSaving=true;
+  try{
+    const now=new Date().toISOString();
+    const event={at:now,status,note:choice?.note??$('#attemptNote')?.value.trim()??''};
+    if(choice?.retryAt)event.retryAt=choice.retryAt;
+    if(x.st==='na'&&status==='pending')event.action='restarted';
+    const updated={...x,st:status,ts:now,history:[...(x.history||[]),event],rcv:$('#rc').value.trim(),rph:$('#rp').value.trim()};
+    delete updated.retryAt;
+    if(choice?.retryAt)updated.retryAt=choice.retryAt;
+    if(status==='delivered'){
+      updated.photo=tmp.photo;
+      if(drew)updated.sig=$('#sig').toDataURL('image/png');
+      else if(!tmp.sig)updated.sig=null;
+    }
+    dirty(updated);
+    const records=S.d.map(old=>old===x?updated:old);
+    let learned=0;
+    if(status==='delivered'||status==='pending'){
+      const pins=savedPins(records);
+      for(let i=0;i<records.length;i++){
+        if(records[i].st!=='pending'||validPoint(records[i]))continue;
+        const candidate={...records[i]};
+        if(useSavedPin(candidate,pins)){dirty(candidate);records[i]=candidate;learned++}
+      }
+    }
+    await idb('put','s',{...S,d:records});
+    S.d=records;
+    if(tab==='map'&&status!=='pending'&&mapTargetId===x.id){
+      const next=nearestPending(mapPosition).record||S.d.find(item=>item.st==='pending'&&validPoint(item));
+      if(next){mapTargetId=next.id;targetChosen=false}
+      resetRoad();
+    }
+    closeSheet();render();if(tab==='map')updateMapLocation(true);
+    if(learned)toast(reusedMessage(learned));
+    else if(status==='na')toast(retrySummary(updated));
+    sync();
+  }catch{toast(bi('Unable to save. Check device storage and retry.','सेव नहीं हुआ। स्टोरेज जाँचकर फिर कोशिश करें।'))}
+  finally{statusSaving=false}
 }
-save();closeSheet();render();if(tab==='map')updateMapLocation(true);sync()}
 function rep(v){const c=k=>reportRows().filter(x=>x.st==k).length;v.innerHTML=`<h2>${new Date().toLocaleDateString()}</h2>`+['delivered','pending','na','wa','refused','ret'].map(k=>`<div class="card" style="border-color:#94a3b8"><h3>${t(k)}</h3><b style="margin-left:auto;font-size:24px">${c(k)}</b></div>`).join('')+`<button class="pri" style="width:100%" onclick="exp()">⬇️ CSV</button>`}
-function exp(){const h='id,name,address,phone,type,booking_office,product,booking_date,status,time,receiver,receiver_mobile,synced\n',b=reportRows().map(x=>[x.id,x.name,x.addr,x.phone,x.type,x.bo||'',x.pt||'',x.bd||'',x.st,x.ts||'',x.rcv||'',x.rph||'',x.sy?1:0].map(safeCsv).join(',')).join('\n');dl(h+b,'daak-report-'+new Date().toISOString().slice(0,10)+'.csv')}
+function exp(){const h='id,name,address,phone,type,booking_office,product,booking_date,status,time,receiver,receiver_mobile,synced,reattempt_at\n',b=reportRows().map(x=>[x.id,x.name,x.addr,x.phone,x.type,x.bo||'',x.pt||'',x.bd||'',x.st,x.ts||'',x.rcv||'',x.rph||'',x.sy?1:0,x.retryAt||''].map(safeCsv).join(',')).join('\n');dl(h+b,'daak-report-'+new Date().toISOString().slice(0,10)+'.csv')}
 function dl(s,n){downloadFile(new File([s],n,{type:n.endsWith('.json')?'application/json':'text/csv'}))}
 function backupLocal(){const {token,url,...data}=S;dl(JSON.stringify(data),'daak-backup.json')}
 
@@ -187,23 +255,25 @@ async function geo(m){if(gb)return;if(m&&!confirm('Send addresses to external ma
 const L=S.d.filter(x=>!validPoint(x)&&x.addr&&(m||!x.gf));if(!L.length)return;gb=1;let ok=0,i=0;
 for(const x of L){toast('📍 '+(++i)+'/'+L.length);const k=x.addr.toLowerCase();let r=S.gc[k];
 if(r===undefined||(m&&r===null)){r=await nom(x.addr);if(r===undefined)break;S.gc[k]=r;await sleep(1100)}
-if(r){x.lat=r[0];x.lng=r[1];x.ap=x.addr.split(',').length<2?1:r[2];x.gf=0;ok++}else x.gf=1;if(r)dirty(x)}
+if(validPoint(x))continue;if(r){x.pinSource='lookup';x.lat=r[0];x.lng=r[1];x.ap=x.addr.split(',').length<2?1:r[2];x.gf=0;ok++}else x.gf=1;if(r)dirty(x)}
 gb=0;save();render();toast('📍 '+ok+'/'+L.length)}
 function pinHere(){
   const item=cur;
   if(!navigator.geolocation)return toast(mt('unsupported'));
   navigator.geolocation.getCurrentPosition(p=>{
-    if(item!==cur||$('#sheet').style.display!=='flex'||!$('#ls'))return;
+    if(item!==cur||!S.d.includes(item)||$('#sheet').style.display!=='flex'||!$('#ls'))return;
     const lat=p.coords.latitude,lng=p.coords.longitude;
     if(!validPoint({lat,lng}))return toast(mt('unavailable'));
-    item.lat=lat;item.lng=lng;item.ap=0;item.gf=0;
-    dirty(item);save();head();
-    $('#ls').textContent='✓ '+lat.toFixed(4)+', '+lng.toFixed(4);
-    if(tab==='map'){resetRoad();mapv($('#v'));updateMapLocation(true)}
-    toast('📍 OK');
+    const uncertain=!Number.isFinite(p.coords.accuracy)||p.coords.accuracy>100;
+    if(uncertain&&!confirm(bi('Low GPS accuracy. Save as an approximate pin for this article only?','GPS सटीक नहीं है। सिर्फ इस डाक के लिए अनुमानित पिन सेव करें?')))return;
+    item.lat=lat;item.lng=lng;item.ap=uncertain;item.gf=0;item.pinSource='pinned';item.pinnedAt=new Date().toISOString();
+    dirty(item);const count=learnMissingPins();save();head();
+    $('#ls').textContent=pinInfo(item);
+    if(tab==='map'){resetRoad();mapv($('#v'));updateMapLocation(true)}else render();
+    toast(count?reusedMessage(count):'📍 OK');
   },()=>toast(mt('unavailable')),{enableHighAccuracy:true,timeout:15000});
 }
-const pk=x=>((x.name||'')+'|'+(x.addr||'')).toLowerCase();
+const pk=addressKey;
 function sampleCsv(){
   const header='tracking_id,name,address,phone,type,booking_office,product,booking_date,lat,lng';
   const rows=sampleDeliveries.map(([id,name,addr,type,lat,lng])=>[id,name,addr,'',type,'','','',lat,lng].map(safeCsv).join(','));
@@ -232,9 +302,14 @@ const w=await Tesseract.createWorker(lg,1,{logger:m=>{if(m.progress!=null)o.text
 await w.setParameters({tessedit_pageseg_mode:'6'});const r=await w.recognize(c);await w.terminate();
 o.innerHTML=`<p style="font-size:12px;color:#64748b;margin-bottom:6px">${t('hint')}</p><textarea id="ot" style="width:100%;height:220px;border:2px solid #cbd5e1;border-radius:12px;padding:8px;font:13px system-ui" wrap="off">${esc(parseSlip(r.data.text).join('\n'))}</textarea><button class="gr" style="width:100%;margin-top:8px" onclick="ocrAdd()">${t('add')}</button>`}
 catch(e){o.textContent='❌ OCR failed — internet needed the first time.'}}
-function ocrAdd(){S.pl=S.pl||{};const n=$('#ot').value.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(p=>p.length>1&&(p[0]||p[1])).map((p,i)=>{const x={id:p[0]||'O'+Date.now()%1e6+i,name:p[1]||'',addr:p[2]||'',phone:(p[3]||'').replace(/\D/g,'').slice(-10),bo:p[4]||'',pt:p[5]||'',bd:p[6]||'',lat:null,lng:null,st:'pending',sy:1};x.type=(x.pt||'').replace(/^SP_INLAND_/,'SP ')||'Letter';const k=S.pl[pk(x)];if(k){x.lat=k[0];x.lng=k[1];x.ap=0}return x}).filter(x=>!S.d.some(y=>y.id==x.id));
-if(!n.length)return toast('0 new');const seen=new Set(S.d.map(x=>x.id));const valid=n.filter(x=>{if(!/^[A-Za-z0-9-]{1,80}$/.test(x.id)||!x.name||!x.addr||seen.has(x.id))return false;seen.add(x.id);x.added=x.added||localDay();dirty(x);return true});S.d=S.d.concat(valid);save();closeSheet();tab='list';render();toast(valid.length+' added')}
-$('#csvIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;const n=csv(await f.text());const seen=new Set(S.d.map(x=>x.id));const valid=n.filter(x=>{if(!/^[A-Za-z0-9-]{1,80}$/.test(x.id)||!x.name||!x.addr||seen.has(x.id))return false;seen.add(x.id);x.added=x.added||localDay();dirty(x);return true});S.d=S.d.concat(valid);await save();tab='list';render();toast(valid.length+' imported');e.target.value=''};
+async function ocrAdd(){const n=$('#ot').value.split('\n').map(l=>l.split('|').map(x=>x.trim())).filter(p=>p.length>1&&(p[0]||p[1])).map((p,i)=>{const x={id:p[0]||'O'+Date.now()%1e6+i,name:p[1]||'',addr:p[2]||'',phone:(p[3]||'').replace(/\D/g,'').slice(-10),bo:p[4]||'',pt:p[5]||'',bd:p[6]||'',lat:null,lng:null,st:'pending',sy:1};x.type=(x.pt||'').replace(/^SP_INLAND_/,'SP ')||'Letter';return x});
+try{await importArticles(n)}catch{toast(bi('Could not save articles','डाक सेव नहीं हुई'))}}
+$('#csvIn').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{await importArticles(csv(await f.text()))}
+  catch{toast(bi('Import failed. Check the file and available storage.','इम्पोर्ट नहीं हुआ। फ़ाइल और खाली स्टोरेज जाँचें।'))}
+  finally{e.target.value=''}
+};
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>navigateTab(b.dataset.t));
 addEventListener('online',()=>{render();sync()});addEventListener('offline',render);
 (async()=>{const s=await idb('get','s');if(s)S=Object.assign(S,s);else demo();document.documentElement.dataset.theme=S.dark?'dark':'light';S.d.forEach(x=>{if(!Array.isArray(x.history))x.history=x.ts&&Object.hasOwn(ST,x.st)?[{at:x.ts,status:x.st,note:''}]:[];if(!x.rev)dirty(x)});await save();render();sync();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js')})();

@@ -1,4 +1,5 @@
 const iconPaths={
+  clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2',
   mail:'M3 5h18v14H3z M3 6l9 7 9-7',
   home:'M3 10l9-7 9 7v10h-6v-7H9v7H3z',
   list:'M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1',
@@ -32,7 +33,7 @@ function head(){
   $('#l3').textContent=syncConfigured()?bi('Sync queue','सिंक बाकी'):t('issue');
   $('#pb').style.width=(d.length?done/d.length*100:0)+'%';
   $('#appName').textContent=bi('Daak Saathi','डाक साथी');
-  $('#viewTitle').textContent=tabLabel(tab);
+  $('#viewTitle').textContent=tab==='retry'?retryTitle():tabLabel(tab);
   $('#appMark').innerHTML=icon('mail');
   $('#themeBtn').innerHTML=icon('theme');
   $('#themeBtn').setAttribute('aria-pressed',String(!!S.dark));
@@ -48,8 +49,8 @@ function head(){
   $('#net').className=navigator.onLine?'online':'offline';
   document.querySelectorAll('.tabs button').forEach(b=>{
     b.innerHTML=icon(b.dataset.t)+'<span>'+tabLabel(b.dataset.t)+'</span>';
-    b.className=b.dataset.t===tab?'on':'';
-    if(b.dataset.t===tab)b.setAttribute('aria-current','page');
+    b.className=b.dataset.t===(tab==='retry'?'list':tab)?'on':'';
+    if(b.className==='on')b.setAttribute('aria-current','page');
     else b.removeAttribute('aria-current');
   });
 }
@@ -104,7 +105,12 @@ function set(v){
     <section class="panel"><h2>${icon('list')}${bi('Local articles','डिवाइस पर डाक')}</h2>
       <p>${bi('Preview for demo data only. Keep a backup before clearing browser storage.','डेमो डेटा के लिए। ब्राउज़र का डेटा हटाने से पहले बैकअप बना लें।')}</p>
       <div class="row"><button class="bl" onclick="$('#csvIn').click()">${bi('Import CSV','CSV जोड़ें')}</button><button class="gy" onclick="sampleCsv()">${bi('Sample CSV','नमूना CSV')}</button></div>
+      <button class="bl fieldSample" id="testField">${bi('Add 20 test articles','20 टेस्ट डाक जोड़ें')}</button>
       <div class="row"><button class="gy" id="loadDemo">${bi('Load demo','डेमो लोड करें')}</button><button class="rd" id="clearData">${bi('Clear articles','डाक हटाएँ')}</button></div>
+    </section>
+    <section class="panel"><h2>${icon('map')}${bi('Saved delivery pins','सेव डिलीवरी पिन')}</h2>
+      <label class="optionLine"><input type="checkbox" id="learnPins"><span>${bi('Reuse pins for matching names and addresses','समान नाम और पते पर सेव पिन लगाएँ')}</span></label>
+      <p>${bi('Uses pinned or delivered locations for missing coordinates. Turning this off leaves existing pins in place.','पिन की हुई या पहुँचाई गई डाक से खाली लोकेशन भरें। बंद करने पर मौजूदा पिन बने रहेंगे।')}</p>
     </section>
     <section class="panel"><details><summary>${bi('Advanced · server sync','अन्य विकल्प · सर्वर सिंक')}</summary>
       <p>${bi('Optional server sync sends readable records to your configured server. Leave empty for offline-only use.','सर्वर सिंक में डाक का डेटा सर्वर पढ़ सकता है। केवल डिवाइस पर रखने के लिए खाली छोड़ें।')}</p>
@@ -135,6 +141,7 @@ function set(v){
       <p id="driveStatus" role="status"></p>
     </details></section>
   </div></div>`;
+  configureFieldSettings();
   $('#driveClient').pattern=`[0-9]+(\\-[a-zA-Z0-9]+)?\\.apps\\.googleusercontent\\.com`;
   $('#driveClient').onchange=e=>{if(!e.target.value.trim())localStorage.removeItem('daak-drive-client')};
   $('#driveSetup').open=validClientId(driveId());

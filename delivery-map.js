@@ -70,6 +70,7 @@ function stopMapLocation(){
   mapTracking=null;
   mapPosition=null;
   mapError=null;
+  resetNearby();
   picking=false;
   resetRoad();
   if(tracking?.id!=null)navigator.geolocation.clearWatch(tracking.id);
@@ -84,6 +85,7 @@ function leaveMap(){
 addEventListener('pagehide',stopMapLocation);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&mapTracking){stopMapLocation();updateMapLocation()}
+  else if(tab==='map')updateNearby();
 });
 addEventListener('pageshow',e=>{if(e.persisted&&tab==='map')updateMapLocation()});
 function toggleMapLocation(){
@@ -247,7 +249,7 @@ function updateMapLocation(focus=false){
     hasAccuracy?mt('live')+Math.round(accuracy)+' m':mapTracking&&!userPoint?mt('locating'):'';
   $('#mapTarget').value=mapTargetId??'';
   $('#mapTargetDetails').disabled=!target;
-  $('#targetAddress').textContent=target?t(target.st)+' · '+target.addr:'';
+  $('#targetAddress').textContent=target?t(target.st)+' · '+target.addr+(target.pinSource==='learned'?' · '+bi('Saved pin','सेव पिन'):''):'';
   const near=$('#nearSelect');
   near.hidden=!nearest.record;
   near.onclick=nearest.record?()=>selectMapTarget(nearest.record.id):null;
@@ -267,6 +269,7 @@ function updateMapLocation(focus=false){
     if(mapPosition?.manual)params.set('origin',userPoint.join(','));
     nav.href='https://www.google.com/maps/dir/?'+params;
   }else nav.removeAttribute('href');
+  updateNearby();
   renderRoad(target,focus);
   if(!map||!mapLayers)return;
   const {live,markers}=mapLayers;
@@ -312,6 +315,12 @@ function mapv(v){
         <small>${mt('nearest')} · ${mt('distance')}</small>
         <strong id="nearName"></strong><p id="nearAddress"></p><p id="nearMissing"></p>
       </div><button class="bl" id="nearSelect" hidden></button></div>
+      <label class="optionLine"><input type="checkbox" id="nearbyEnabled"><span>${bi('100 m alerts','100 मीटर के अलर्ट')}</span></label>
+      <p id="nearbyHint"></p>
+      <div id="nearbyBox" hidden>
+        <div class="mapHeading"><strong id="nearbyCount" role="status"></strong><button class="linkButton" id="nearbyDismiss">${bi('Dismiss','हटाएँ')}</button></div>
+        <div id="nearbyList"></div>
+      </div>
     </section>
     <section class="mapVisual">
       <div class="mapFrame"><div id="map"></div><button class="fitAll" id="fitStops">${mt('overview')}</button></div>
@@ -332,6 +341,7 @@ function mapv(v){
       <button id="mapPlan" class="linkButton" title="${mt('routeHelp')}">${mt('plan')}</button>
     </section>
   </div>`;
+  setupNearby();
   const select=$('#mapTarget');
   for(const record of S.d)select.add(new Option((record.name||record.addr)+' · '+record.id,record.id));
   select.onchange=()=>selectMapTarget(select.value||null);
