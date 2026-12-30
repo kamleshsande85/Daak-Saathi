@@ -125,7 +125,8 @@ main{padding:12px;scroll-padding:12px}
 .backupDialog h2{font-size:19px;margin:0}
 .backupDialog::backdrop{background:#16213199}
 #sheet{z-index:20}
-#sheet>div{overflow-wrap:anywhere}
+#sheet>div{overflow-wrap:anywhere;overscroll-behavior:contain}
+#closeDetails{float:right;margin:0 0 6px 10px;width:44px;border-radius:50%;font-size:24px;line-height:1;padding:0}
 @media(max-width:420px){
   .quickActions{width:100%}.quickActions>*{flex:1}
   .mapFoot{font-size:11px}
@@ -263,6 +264,7 @@ main{padding:12px;scroll-padding:12px}
 .mapPin:hover .pinName,.mapPin:focus-visible .pinName{outline:2px solid #7c3aed}
 .mapNameBar{display:flex;align-items:center;gap:10px;margin-top:6px;min-height:40px}
 .mapNameBar .optionLine{margin-left:auto;flex:none;font-size:13px;gap:6px;padding:0 4px}
-#selectedPin{display:flex;gap:7px;align-items:center;min-width:0;font-size:14px;font-weight:650}
+#selectedPin{display:flex;gap:7px;align-items:center;min-width:0;font-size:14px;font-weight:650;padding:4px 0;background:transparent;color:var(--ink);text-align:start}
+#selectedPin::after{content:"";width:7px;height:7px;border:solid var(--muted);border-width:2px 2px 0 0;transform:rotate(45deg);flex:none;margin-right:3px}
 #selectedPin b{border-radius:14px;min-width:26px;height:26px;padding:0 6px;display:grid;place-items:center;background:#6025b4;color:#fff;font-size:12px}
 #selectedPin span{overflow-wrap:anywhere}

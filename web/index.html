@@ -183,15 +183,28 @@ v.querySelectorAll('[data-id]').forEach(el=>{el.onclick=()=>openSheet(el.dataset
     el.children[1].append(p);
   }
 }});const i=$('#qi');i.oninput=()=>{q=i.value;const p=i.selectionStart;list(v);routeSummary(v);areaControl(v);const j=$('#qi');j.focus();j.setSelectionRange(p,p)}}
-function openSheet(id){cur=S.d.find(x=>x.id==id);tmp={photo:cur.photo,sig:cur.sig};const x=cur,nv=validPoint(x)?`https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.addr)}`;
-$('#sc').innerHTML=`<h2 style="font-size:20px;margin:0">${esc(x.name||x.addr)}</h2><p>${x.name?esc(x.addr):''}</p><p style="color:#64748b">${esc(x.type)} • ${esc(x.id)}${x.bd?' • 📅 '+esc(x.bd):''}${x.bo?' • '+esc(x.bo):''}</p>
+let detailsTrigger=null;
+function openSheet(id,trigger=null){
+detailsTrigger=trigger;
+cur=S.d.find(x=>x.id==id);tmp={photo:cur.photo,sig:cur.sig};const x=cur,nv=validPoint(x)?`https://www.google.com/maps/dir/?api=1&destination=${x.lat},${x.lng}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.addr)}`;
+$('#sc').innerHTML=`<button type="button" id="closeDetails" class="gy" aria-label="${t('close')}" onclick="closeSheet()">×</button>
+<h2 style="font-size:20px;margin:0">${esc(x.name||x.addr)}</h2><p>${x.name?esc(x.addr):''}</p><p style="color:#64748b">${esc(x.type)} • ${esc(x.id)}${x.bd?' • 📅 '+esc(x.bd):''}${x.bo?' • '+esc(x.bo):''}</p>
 <div class="g2">${x.phone?`<a href="tel:${esc(x.phone)}"><button class="bl" style="width:100%">${t('call')}</button></a>`:'<span></span>'}<a href="${nv}" target="_blank"><button class="bl" style="width:100%">${t('nav')}</button></a></div><div class="g2"><button class="gy" onclick="pinHere()">${t('pin')}</button><span id="ls" style="font-size:12px;color:#64748b;align-self:center">${esc(pinInfo(x))}</span></div>
 <label class="pri" style="display:block;text-align:center;padding:14px;border-radius:12px;font-weight:700">${t('photo')}<input type="file" accept="image/*" capture="environment" hidden onchange="shot(this)"></label><div id="pv">${tmp.photo?`<img class="pf" src="${tmp.photo}">`:''}</div>
 <h2>${t('sig')} <button class="gy" style="min-height:32px;font-size:12px" onclick="sigClr()">${t('clr')}</button></h2><canvas id="sig"></canvas>
 <div class="row"><input id="rc" placeholder="${t('rcv')}" value="${esc(x.rcv||'')}"><input id="rp" inputmode="tel" placeholder="${t('rph')}" value="${esc(x.rph||'')}"></div><div class="g2"><button class="gr" onclick="setSt('delivered')">✅ ${t('delivered')}</button><button class="bl" onclick="setSt('na')">🚪 ${t('na')}</button><button class="rd" onclick="setSt('wa')">📍 ${t('wa')}</button><button class="rd" onclick="setSt('refused')">🚫 ${t('refused')}</button><button class="rd" onclick="setSt('ret')">↩️ ${t('ret')}</button></div>
 ${x.st!='pending'?`<button class="ye" style="width:100%;margin-bottom:8px" onclick="setSt('pending')">↺ ${t('pending')}</button>`:''}<button class="gy" style="width:100%" onclick="closeSheet()">${t('close')}</button>`;
-$('#sheet').style.display='flex';$('#sc').scrollTop=0;sigInit();attemptPanel();retrySheet(x)}
-const closeSheet=()=>$('#sheet').style.display='none';
+$('#sheet').style.display='flex';$('#sc').scrollTop=0;sigInit();attemptPanel();retrySheet(x);
+$('#closeDetails').focus({preventScroll:true});
+}
+function closeSheet(){
+  $('#sheet').style.display='none';
+  if(detailsTrigger?.isConnected)detailsTrigger.focus({preventScroll:true});
+  detailsTrigger=null;
+}
+$('#sheet').addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&$('#closeDetails')&&!event.defaultPrevented)closeSheet();
+});
 function shot(i){const f=i.files[0];if(!f)return;const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,640/im.width);c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);tmp.photo=c.toDataURL('image/jpeg',.6);$('#pv').innerHTML=`<img class="pf" src="${tmp.photo}">`};im.src=URL.createObjectURL(f)}
 let drew=0;function sigInit(){const c=$('#sig'),r=c.getBoundingClientRect();c.width=r.width;c.height=r.height;const g=c.getContext('2d');g.lineWidth=3;g.lineCap='round';drew=0;
 if(tmp.sig){const im=new Image();im.onload=()=>g.drawImage(im,0,0,c.width,c.height);im.src=tmp.sig}let d=0;const p=e=>{const b=c.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};

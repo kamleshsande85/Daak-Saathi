@@ -124,12 +124,12 @@ function setManualStart({lat,lng}){
   mapPosition={lat,lng,manual:true};
   updateMapLocation(true);
 }
-function selectMapTarget(id){
+function selectMapTarget(id,focus=true){
+  if(id!==mapTargetId)resetRoad();
   targetChosen=true;
   mapTargetId=id;
   picking=false;
-  resetRoad();
-  updateMapLocation(true);
+  updateMapLocation(focus);
 }
 function showStops(){
   if(!map)return;
@@ -439,7 +439,7 @@ function mapv(v){
     <section class="mapVisual">
       <div class="mapFrame"><div id="map"></div><button class="fitAll" id="fitStops">${mt('overview')}</button></div>
       <div class="mapNameBar">
-        <div id="selectedPin" hidden></div>
+        <button type="button" id="selectedPin" aria-controls="sheet" title="${mt('details')}" hidden></button>
         <label class="optionLine"><input type="checkbox" id="showMapNames">${bi('Show names','नाम दिखाएँ')}</label>
       </div>
       <button class="jumpRoute bl" id="jumpRoute">${mt('target')} · ${mt('road')} ↓</button>
@@ -475,7 +475,9 @@ function mapv(v){
   };
   select.onchange=()=>selectMapTarget(select.value||null);
   $('#mapLocate').onclick=toggleMapLocation;
-  $('#mapTargetDetails').onclick=()=>{if(mapTargetId)openSheet(mapTargetId)};
+  $('#selectedPin').onclick=$('#mapTargetDetails').onclick=event=>{
+    if(mapTargetId)openSheet(mapTargetId,event.currentTarget);
+  };
   $('#mapManual').onclick=()=>{
     picking=!picking;
     if(picking){
@@ -531,7 +533,19 @@ function mapv(v){
     label.textContent=title;
     pin.append(label);
     L.DomEvent.on(pin,'mousedown',L.DomEvent.stopPropagation);
-    marker.on('click',()=>picking?setManualStart(record):selectMapTarget(record.id));
+    const activatePin=()=>{
+      if(picking)return setManualStart(record);
+      // Keep this part of the map in view when the details sheet closes.
+      selectMapTarget(record.id,false);
+      openSheet(record.id,pin);
+    };
+    marker.on('click',activatePin);
+    pin.addEventListener('keydown',event=>{
+      if(event.key!=='Enter'&&event.key!==' ')return;
+      event.preventDefault();
+      event.stopPropagation();
+      if(!event.repeat)activatePin();
+    });
     markers.set(record.id,marker);
   }
   const byId=new Map(mapped.map(record=>[record.id,record]));
