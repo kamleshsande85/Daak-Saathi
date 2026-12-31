@@ -21,7 +21,7 @@ async function checkLabels(p,expected,planned=false){
       return {n,order:record.o,correct:label.textContent===record.name&&
         option.text===n+' · '+record.name+' · '+record.id&&pin.getAttribute('aria-label').startsWith(option.text)};
     });
-    for(const selector of ['#fitStops','.leaflet-control-zoom','.leaflet-control-attribution']){
+    for(const selector of ['.mapTools','.leaflet-control-zoom','.leaflet-control-attribution']){
       boxes.push(rect(document.querySelector(selector)));
     }
     for(const a of labels){
@@ -78,6 +78,51 @@ async function checkLabels(p,expected,planned=false){
       await p.click('#startForm button');
       assert.ok(await checkLabels(p,22)>=4);
       const second=p.locator('.pinName',{hasText:'Test Recipient 02'});
+      const expand=p.locator('#mapFullscreen');
+      const fullView=()=>p.waitForFunction(()=>{
+        const size=map.getSize();
+        return document.querySelector('#mapFullscreen').getAttribute('aria-pressed')==='true'&&
+          size.x===innerWidth&&size.y>innerHeight-90&&size.y===document.querySelector('#map').clientHeight;
+      });
+      const normalView=()=>p.waitForFunction(()=>!document.fullscreenElement&&
+        document.querySelector('#mapFullscreen').getAttribute('aria-pressed')==='false'&&
+        document.querySelector('.tabs').getClientRects().length>0);
+      if(width===320)await p.evaluate(()=>{
+        document.documentElement.requestFullscreen=async()=>{throw new Error('Fullscreen denied')};
+      });
+      await expand.scrollIntoViewIfNeeded();
+      const original=await view();
+      await activate(expand);
+      await fullView();
+      if(width!==320)await p.waitForFunction(()=>document.fullscreenElement===document.documentElement);
+      else assert.equal(await p.evaluate(()=>!!document.fullscreenElement),false);
+      assert.ok(await p.isHidden('.tabs'));
+      assert.ok(await checkLabels(p,22)>=4);
+      await activate(second);
+      await details('02');
+      await activate(p.locator('#closeDetails'));
+      await fullView();
+      await activate(expand);
+      await normalView();
+      assert.equal(await p.inputValue('#mapTarget'),'DS-FIELD-02');
+      const restored=await view();
+      assert.equal(restored[0],original[0]);
+      assert.equal(restored[3],original[3]);
+      assert.ok(await p.evaluate(([zoom,lat,lng])=>
+        map.project([lat,lng],zoom).distanceTo(map.project(map.getCenter(),zoom))<1.5,original));
+      await activate(expand);
+      await fullView();
+      if(width===320){
+        await p.setViewportSize({width:850,height:320});
+        await fullView();
+        await p.setViewportSize({width,height:850});
+        await fullView();
+        await p.keyboard.press('Escape');
+      }else{
+        await p.waitForFunction(()=>!!document.fullscreenElement);
+        await p.evaluate(()=>document.exitFullscreen());
+      }
+      await normalView();
       await second.scrollIntoViewIfNeeded();
       const startView=await view();
       await activate(second);
@@ -127,9 +172,13 @@ async function checkLabels(p,expected,planned=false){
       await tab('map');
       assert.equal(await p.isChecked('#showMapNames'),false);
       await p.selectOption('#mapTarget','DS-FIELD-01');
+      await activate(expand);
+      await fullView();
       await activate(first);
       await details('01');
       await p.click('#closeDetails');
+      await activate(expand);
+      await normalView();
       await p.check('#showMapNames');
       assert.ok(await checkLabels(p,22,true)>0);
       const longName='किरण कुमार शर्मा <img src=x> Demo recipient with a long name';
@@ -146,7 +195,7 @@ async function checkLabels(p,expected,planned=false){
       await p.selectOption('#mapTarget','DS-FIELD-20');
       assert.ok(await p.isHidden('#selectedPin'));
       assert.deepEqual(errors,[]);
-      console.log('PASS · '+width+'px · tap name, number, summary, keyboard, close, map position, manual start, route order, label placement, toggle, offline details and long names');
+      console.log('PASS · '+width+'px · fullscreen, exit, tap name, number, summary, keyboard, close, map position, manual start, route order, label placement, toggle, offline details and long names');
       await c.close();
     }
   }finally{await browser.close()}

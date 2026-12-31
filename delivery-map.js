@@ -19,6 +19,7 @@ const mapCopy = {
     changed:'The start moved or the estimate expired. Refresh the route.',minutes:'min',hours:'h',arrival:'Arrive around',
     roads:'By road',traffic:'Estimate without live traffic',gap:'Route endpoints differ from your pins by up to',
     refresh:'Refresh route',navigate:'Google Maps ↗',pinKey:'Start',issues:'Issue',overview:'All stops',
+    expand:'Full screen',collapse:'Exit full screen',
     plan:'Plan from here',routeHelp:'Order all pending stops by estimated straight-line distances.',
     without:'Without a pin',onMap:'On map',stops:'stops',routeSaved:'Stop order saved'
   },
@@ -41,6 +42,7 @@ const mapCopy = {
     changed:'शुरुआत बदल गई या अनुमान पुराना है। रास्ता फिर देखें।',minutes:'मिनट',hours:'घंटे',arrival:'अनुमानित आगमन',
     roads:'सड़क से',traffic:'अनुमान में लाइव ट्रैफ़िक शामिल नहीं है',gap:'रास्ते के सिरे आपके पिन से इतनी दूरी तक अलग हैं',
     refresh:'फिर से देखें',navigate:'Google Maps ↗',pinKey:'शुरुआत',issues:'समस्या',overview:'सभी पिन',
+    expand:'फुल स्क्रीन',collapse:'फुल स्क्रीन से बाहर',
     plan:'यहाँ से योजना बनाएँ',routeHelp:'सीधी दूरी के अनुसार सभी बाकी डाक का क्रम बनाएँ।',
     without:'बिना पिन',onMap:'नक्शे पर',stops:'पते',routeSaved:'क्रम सेव हो गया'
   }
@@ -76,6 +78,7 @@ function stopMapLocation(){
   if(tracking?.id!=null)navigator.geolocation.clearWatch(tracking.id);
 }
 function leaveMap(){
+  exitMapScreen();
   stopMapLocation();
   map?.remove();
   map=null;
@@ -137,6 +140,52 @@ function showStops(){
   if(mapPosition)points.push([mapPosition.lat,mapPosition.lng]);
   if(points.length)map.fitBounds(points,{padding:[35,35],maxZoom:17,animate:false});
 }
+
+// Expand the document so delivery sheets and dialogs remain above the map.
+// The same layout fills the app window when native fullscreen is unavailable.
+let mapScreen=null;
+function updateMapScreen(){
+  const button=$('#mapFullscreen');
+  if(!button)return;
+  const title=mt(mapScreen?'collapse':'expand');
+  const path=mapScreen?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6';
+  button.title=title;
+  button.setAttribute('aria-label',title);
+  button.setAttribute('aria-pressed',String(!!mapScreen));
+  button.innerHTML=`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg><span>${title}</span>`;
+  map?.invalidateSize({animate:false});
+  queuePinLabels();
+}
+function exitMapScreen(){
+  if(!mapScreen)return;
+  const {scroll,native}=mapScreen;
+  mapScreen=null;
+  document.body.classList.remove('mapFullscreen');
+  if(native&&document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
+  updateMapScreen();
+  $('#v').scrollTop=scroll;
+}
+async function toggleMapScreen(){
+  if(mapScreen)return exitMapScreen();
+  const session=mapScreen={scroll:$('#v').scrollTop,native:false};
+  document.body.classList.add('mapFullscreen');
+  updateMapScreen();
+  if(!document.fullscreenEnabled||document.fullscreenElement)return;
+  try{
+    await document.documentElement.requestFullscreen();
+    session.native=true;
+    if(!mapScreen&&document.fullscreenElement===document.documentElement)await document.exitFullscreen();
+  }catch{/* Keep the window-filling layout if the browser declines. */}
+}
+document.addEventListener('fullscreenchange',()=>{
+  if(mapScreen?.native&&!document.fullscreenElement)exitMapScreen();
+});
+document.addEventListener('keydown',event=>{
+  if(mapScreen&&event.key==='Escape'&&!event.defaultPrevented&&!event.target.closest?.('#sheet,dialog')){
+    exitMapScreen();
+  }
+});
+
 function resetRoad(message=''){
   clearTimeout(roadTimer);
   roadRequest?.controller.abort();
@@ -276,7 +325,7 @@ function layoutPinLabels(){
   const size=map.getSize();
   const frame=map.getContainer().getBoundingClientRect();
   const reserved=[];
-  const controls=['#fitStops','#map .leaflet-control-zoom','#map .leaflet-control-attribution'];
+  const controls=['.mapTools','#map .leaflet-control-zoom','#map .leaflet-control-attribution'];
   for(const selector of controls){
     const rect=$(selector)?.getBoundingClientRect();
     if(rect)reserved.push([rect.left-frame.left,rect.top-frame.top,rect.right-frame.left,rect.bottom-frame.top]);
@@ -437,7 +486,13 @@ function mapv(v){
       </div>
     </section>
     <section class="mapVisual">
-      <div class="mapFrame"><div id="map"></div><button class="fitAll" id="fitStops">${mt('overview')}</button></div>
+      <div class="mapFrame">
+        <div id="map"></div>
+        <div class="mapTools">
+          <button id="fitStops">${mt('overview')}</button>
+          <button id="mapFullscreen" type="button" aria-controls="map"></button>
+        </div>
+      </div>
       <div class="mapNameBar">
         <button type="button" id="selectedPin" aria-controls="sheet" title="${mt('details')}" hidden></button>
         <label class="optionLine"><input type="checkbox" id="showMapNames">${bi('Show names','नाम दिखाएँ')}</label>
@@ -501,12 +556,24 @@ function mapv(v){
   $('#mapPlan').onclick=()=>{if(mapPosition){areaFilter='';routePlan(mapPosition)}};
   if(typeof L==='undefined'){
     $('#map').textContent=mt('noMap');
-    $('#fitStops').hidden=true;
+    $('.mapTools').hidden=true;
     $('.mapNameBar').hidden=true;
     updateMapLocation();
     return;
   }
+  $('#mapFullscreen').onclick=toggleMapScreen;
+  updateMapScreen();
   map=L.map('map',{zoomAnimation:false});
+  if(typeof ResizeObserver!=='undefined'){
+    const current=map;
+    const observer=new ResizeObserver(()=>{
+      if(map!==current)return;
+      current.invalidateSize({animate:false});
+      queuePinLabels();
+    });
+    observer.observe(current.getContainer());
+    current.once('unload',()=>observer.disconnect());
+  }
   if(previousView)map.setView(...previousView);
   else if(mapped.length||mapPosition)showStops();
   else map.setView([22.01,82.57],11);

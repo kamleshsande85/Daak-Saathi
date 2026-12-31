@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const cachePrefix = 'daak-shell:' + scope + ':';
-const cacheName = cachePrefix + 'v13';
+const cacheName = cachePrefix + 'v14';
 const shell = [
   './index.html', './delivery-map.js', './field-tools.js', './Daak_Saathi_Field_Test_20.csv', './backup.js', './app-ui.js', './ui.css', './manifest.json', './icon-192.png', './icon-512.png',
   './vendor/leaflet/leaflet.css', './vendor/leaflet/leaflet.js'

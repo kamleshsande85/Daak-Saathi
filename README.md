@@ -4,6 +4,8 @@
 
 ## Try the map
 
+Use **Full screen** (फुल स्क्रीन) beside **All stops** to expand the map. Tap a pin or name to open delivery details while the map stays expanded. **Exit full screen** or **Esc** returns to the normal layout with the current zoom and position. If the browser blocks native full screen, the map fills the app window.
+
 1. Open **Map** or use **Open map** on the dashboard. New installations have five demo articles. **Settings → Sample CSV** provides a test file.
 2. Select **Show my location** or **Set start pin**. For a repeatable demo, enter latitude `22.007` and longitude `82.569`. You can also tap the map or a marker while placing a start pin. This sets a temporary origin and leaves delivery coordinates untouched. **Move start pin** and **Clear pin** let you change or remove it.
 3. Check **Nearest pending**. This compares straight-line distances locally, excluding completed articles, exceptions and missing pins. The missing count is shown separately. The initial suggestion becomes the target unless you already chose one. Select another pin or use the dropdown. Marking a stop complete or recording an exception advances to the next available mapped stop.
